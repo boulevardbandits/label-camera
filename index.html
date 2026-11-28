@@ -56,13 +56,18 @@ button.stopb{background:#b3261e;border-color:#b3261e}
 h2{font-size:16px;margin:18px 0 4px;display:flex;align-items:center;gap:8px}
 h2 span{margin-left:auto;font-size:13px;color:var(--mute)}
 .msg{color:var(--mute);font-size:14px;margin-top:8px}
+.lp{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.lp .h{width:100%;font-size:13px;color:var(--mute)}
+.chip{font:800 16px ui-monospace,Menlo,monospace;min-height:44px;padding:6px 10px;border-radius:10px;background:#0a0a0c;border:1px dashed #555b66;color:var(--ink)}
+.chip.got{border:1px solid var(--ok);color:var(--ok)}
+.lst{font-size:11px;color:var(--ok);font-weight:700}
 .toast{position:fixed;left:12px;right:12px;bottom:14px;background:#0a7d3c;color:#fff;border-radius:14px;padding:12px 14px;font-weight:700;opacity:0;transition:.2s;pointer-events:none;text-align:center;z-index:20}
 .toast.on{opacity:1}.toast.bad{background:#b3261e}
 </style>
 </head><body>
 <div id="startv" class="start">
   <h1 style="margin:0;font-size:24px">Label Camera</h1>
-  <p>Type the lot number, then point at a GM, ACDelco, Ford, Motorcraft or Mopar label. It grabs the barcode right away, reads the part number from the label, and double-beeps when it's sure. If it won't read live, tap the big white <b>Capture</b> button: it takes a sharp full photo and reads that in the background while you keep going. Tap <b>Send to scanner</b>, then <b>📥</b> in the Iowa scanner.</p>
+  <p>Type the lot number, then point at a GM, ACDelco, Ford, Motorcraft or Mopar label. It reads the part number straight off the label (no barcode needed), grabs the UPC when it can, and double-beeps when it's sure. Numbers on the lot's auction listing are recognised on the first read, and the lot's listed part #s show under the lot box: tap one to add it by hand. Still stuck? Tap the white <b>Capture</b> button for a sharp photo read in the background. Then <b>Send to scanner</b> and tap <b>📥</b> in the Iowa scanner.</p>
   <button class="pri" id="go">Start camera</button>
   <p id="sup"></p>
 </div>
@@ -74,6 +79,7 @@ h2 span{margin-left:auto;font-size:13px;color:var(--mute)}
 </div>
 <div class="wrap">
   <div class="lotbar"><label><span>LOT</span><input id="lot" inputmode="numeric" autocomplete="off" placeholder="—"></label><button id="lotdn">−1</button><button id="lotup" class="pri">Next</button></div>
+  <div class="lp" id="lp"></div>
   <div class="row"><button class="pri" id="send">Send to scanner</button><button id="copy">Copy list</button></div>
   <div class="msg" id="msg"></div>
   <h2>Labels read <span id="cnt"></span></h2>
@@ -82,6 +88,7 @@ h2 span{margin-left:auto;font-size:13px;color:var(--mute)}
 </div>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="lots.js"></script>
 <script>
 (()=>{
 const SCANNER='https://claude.ai/artifact/FoodK6kYyaWVeGxvGg7qQe';
@@ -129,23 +136,57 @@ function parseText(t){
   const lines=T.split(/\n+/).map(s=>s.trim()).filter(Boolean);
   const r={};let m;
   for(const L of lines){
-    if(!r.gm&&(m=L.match(/G[MN]\s*[#:]?\s*([0-9OIL ]{8,10})/))){const d=m[1].replace(/O/g,'0').replace(/[IL]/g,'1').replace(/ /g,'');if(/^\d{8}$/.test(d))r.gm=d}
-    if(!r.acd&&(m=L.match(/A?[CO]?[DO0P]\s*#\s*([A-Z0-9][A-Z0-9\- ]{2,16})/))){const v=m[1].replace(/ /g,'').replace(/-+$/,'');if(/\d/.test(v)&&v.length>=4)r.acd=v}
+    // "GM#" is often misread (GMH, GM4, 6M#, CM#): accept those, and a 9-digit run after it (the # read as a digit)
+    if(!r.gm&&(m=L.match(/(?:^|[^A-Z0-9])[G6C][MN]\s*[#:H*]?\s*([0-9OILSB]{4} ?[0-9OILSB]{4,5})(?![0-9])/))){const d=m[1].replace(/O/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/ /g,'');if(/^\d{8}$/.test(d)){r.gm=d;r.gmL=1}else if(/^\d{9}$/.test(d))r.gm=d.slice(1)}
+    if(!r.acd&&(m=L.match(/A?[CO]?[DO0P]\s*#\s*([A-Z0-9][A-Z0-9\- ]{2,16})/))){const v=m[1].replace(/ /g,'').replace(/-+$/,'');if(/\d/.test(v)&&v.length>=4){r.acd=v;r.acdL=1}}
   }
   if(!r.acd){for(const L of lines){if(/QTY|LC\s?\d|GR\./.test(L))continue;const c=L.match(ACD_RE);if(c){r.acd=c[1];break}}}
   if((m=T.match(FORD_RE))){let a=m[1];if(/[A-Z]/.test(a.slice(0,a.length-1))&&/[27]$/.test(a))a=a.slice(0,-1)+'Z';r.ford=a+'-'+m[2]+'-'+m[3]}
   if((m=T.match(/(?<![0-9A-Z])(\d{8}A[A-Z])(?![0-9A-Z])/)))r.mopar=m[1];
   else if((m=T.match(/(?<![0-9A-Z])(\d{4}) ?(\d{4}) ?(A[A-Z])(?![0-9A-Z])/)))r.mopar=m[1]+m[2]+m[3];
-  if(!r.gm&&(m=T.match(/[A-Z]\d{2}-\d{3}-[A-Z0-9]{2}\s+(\d{4})\s?(\d{4})(?![\dA-Z])/)))r.gm=m[1]+m[2]; // dealer bin sticker
+  if(!r.gm&&(m=T.match(/[A-Z]\d{2}-\d{3}-[A-Z0-9]{2}\s+(\d{4})\s?(\d{4})(?![\dA-Z])/))){r.gm=m[1]+m[2];r.gmL=1} // dealer bin sticker
   if(!r.gm&&!r.ford){const c=(T.match(/(?<![\dA-Z.\-])[1-9]\d{7}(?![\dA-Z.\-])/g)||[]).filter(x=>!UPCISH.test(x)&&!/^20[0-3]\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(x));if(c.length)r.gm=c[0]}
   if(!r.gm){for(const mm of T.matchAll(MC_RE)){if(MC_NOT.test(mm[1]))continue;const v=mm[1]+'-'+mm[2];if(r.acd===v||(r.ford&&r.ford.startsWith(v)))continue;r.mc=v;break}}
+  // Ford number with its spaces lost: FL3Z7025B -> FL3Z-7025-B
+  if(!r.ford&&(m=T.match(/(?<![A-Z0-9])(V?[A-Z0-9]{2}\d[Z2])(\d[0-9A-Z]{2,8}\d)([A-Z]{1,3})(?![A-Z0-9])/))&&/[A-Z]/.test(m[1].slice(0,3)))r.ford=m[1].slice(0,-1)+'Z-'+m[2]+'-'+m[3];
+  catScan(lines,r);
   return r;
 }
 const FIELDS=['gm','ford','mopar','mc','acd'];
 const NEED={gm:2,ford:2,mopar:2,mc:2,acd:2};
-function topOf(o,need){const e=Object.entries(o||{}).sort((a,b)=>b[1]-a[1]);if(!e.length)return null;const n2=e[1]?e[1][1]:0;return{val:e[0][0],ok:(e[0][1]>=need&&n2===0)||(e[0][1]>=need+1&&e[0][1]>=2*n2)}}
+// ---------- the auction's own listing: part numbers expected in each lot (lots.js) ----------
+// A read that matches a listed part is trusted on one read; a read one character off a part
+// listed for the same lot is corrected to it.
+const LP=window.LOTPARTS||{};
+const nk=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const CAT=new Map();for(const[l,ps]of Object.entries(LP))for(const p of ps){const k=nk(p);if(k.length<6||!/\d{3}/.test(k))continue;const e=CAT.get(k)||{p,lots:new Set()};e.lots.add(l);CAT.set(k,e)}
+const normLot=v=>String(v||'').toUpperCase().replace(/[^0-9A-Z]/g,'').slice(0,6);
+function inCat(v,L){const e=CAT.get(nk(v));return e?(L&&e.lots.has(String(L))?2:1):0}
+function fixCat(v,L){
+  const k=nk(v);if(CAT.has(k))return CAT.get(k).p;
+  if(k.length<7)return v;
+  const near=list=>{let hit=null;for(const p of list){const q=nk(p);if(q.length!==k.length||!CAT.has(q))continue;let d=0;for(let i=0;i<q.length&&d<2;i++)if(q[i]!==k[i])d++;if(d===1){if(hit&&hit!==p)return null;hit=p}}return hit};
+  // one character off a part listed for this lot; or (8+ characters) off any listed part
+  return(L&&LP[L]&&near(LP[L]))||(k.length>=8&&near([...CAT.values()].map(e=>e.p)))||v}
+// Look for listed part numbers anywhere in the read text, ignoring spaces and dashes
+// (exact for any lot; one character off for the open lot's own parts).
+function catScan(lines,r){
+  if(!CAT.size)return;const L=lot||'',own=(LP[L]||[]).map(p=>[p,nk(p)]).filter(x=>x[1].length>=7&&CAT.has(x[1]));
+  for(const ln of lines){const c=nk(ln.replace(/[|]/g,'1'));if(c.length<6)continue;
+    for(let i=0;i<c.length;i++)for(let n=Math.min(16,c.length-i);n>=6;n--){const e=CAT.get(c.substr(i,n));if(e&&catSet(r,e.p))return}
+    for(const[p,k]of own)for(let i=0;i+k.length-1<=c.length;i++)for(const n of [k.length,k.length+1,k.length-1])if(i+n<=c.length&&ed1(c.substr(i,n),k)&&catSet(r,p))return}
+}
+function ed1(a,b){ // edit distance <= 1 (one wrong, extra or missing character)
+  if(a===b)return true;const la=a.length,lb=b.length;if(Math.abs(la-lb)>1)return false;let i=0;while(i<la&&i<lb&&a[i]===b[i])i++;
+  if(la===lb)return a.slice(i+1)===b.slice(i+1);return la>lb?a.slice(i+1)===b.slice(i):a.slice(i)===b.slice(i+1)}
+function catSet(r,p){const b=guessBrand(p),f=b==='GM'?'gm':b==='Ford'?'ford':b==='Mopar'?'mopar':b==='Motorcraft'?'mc':'acd';
+  if(r[f]&&inCat(r[f]))return false;r[f]=p;if(f==='gm')r.gmL=1;if(f==='acd')r.acdL=1;return true}
+function topOf(o,need,L){const e=Object.entries(o||{}).sort((a,b)=>b[1]-a[1]);if(!e.length)return null;
+  const c=e.find(x=>inCat(x[0],L));
+  if(c){const rival=e.reduce((m,x)=>x===c?m:Math.max(m,x[1]),0);if(c[1]>=rival)return{val:c[0],ok:c[1]>rival||c[1]>=need,cat:1}}
+  const n2=e[1]?e[1][1]:0;return{val:e[0][0],ok:(e[0][1]>=need&&n2===0)||(e[0][1]>=need+1&&e[0][1]>=2*n2)}}
 function derive(it){
-  const t={};for(const f of FIELDS)t[f]=topOf(it.v[f],NEED[f]);
+  const t={};for(const f of FIELDS)t[f]=topOf(it.v[f],NEED[f],it.lot);
   let part=null,brand='',alt=null;
   if(t.gm){part=t.gm;brand='GM';alt=t.acd}
   else if(t.ford){part=t.ford;brand=t.mc?'Motorcraft':'Ford';alt=t.mc}
@@ -153,7 +194,7 @@ function derive(it){
   else if(t.mc){part=t.mc;brand='Motorcraft'}
   else if(t.acd){part=t.acd;brand='ACDelco'}
   if(!part)return;
-  it.part=part.val;it.brand=brand;it.ok=part.ok;
+  it.part=part.val;it.brand=brand;it.ok=part.ok;it.cat=part.cat?1:0;
   it.alt=alt?alt.val:'';it.altOk=!!(alt&&alt.ok);
 }
 
@@ -166,32 +207,34 @@ function findLines(c,bw,max){
   const g=new Uint8Array(N);for(let i=0,j=0;i<N;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
   const W1=W+1,I=new Uint32Array(W1*(H+1));
   for(let y=0;y<H;y++){let s=0;const r=y*W,o=(y+1)*W1,p=y*W1;for(let x=0;x<W;x++){s+=g[r+x];I[o+x+1]=I[p+x+1]+s}}
-  const R=Math.max(6,Math.round(bw*.11)),bin=new Uint8Array(N);
+  const R=Math.max(6,Math.round(bw*.11)),bin=new Uint8Array(N),dk=new Uint8Array(N);
   for(let y=0;y<H;y++){const y0=Math.max(0,y-R),y1=Math.min(H,y+R+1);for(let x=0;x<W;x++){const x0=Math.max(0,x-R),x1=Math.min(W,x+R+1);
-    const sum=I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0];const n=(x1-x0)*(y1-y0);if(g[y*W+x]*n*100<sum*82)bin[y*W+x]=1}}
+    const sum=I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0];const n=(x1-x0)*(y1-y0);const gv=g[y*W+x]*n;if(gv*100<sum*82&&sum-gv>26*n){bin[y*W+x]=1;dk[y*W+x]=Math.min(255,(sum-gv)/n)}}}
   // connected components (4-neighbour, union-find)
   const lab=new Int32Array(N),par=[0];const find=a=>{while(par[a]!==a){par[a]=par[par[a]];a=par[a]}return a};
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!bin[i])continue;const l=x?lab[i-1]:0,u=y?lab[i-W]:0;
     if(l&&u){const a=find(l),b=find(u);lab[i]=a;if(a!==b)par[Math.max(a,b)]=Math.min(a,b)}else if(l||u)lab[i]=l||u;else{par.push(par.length);lab[i]=par.length-1}}
   const st=new Map();
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!lab[i])continue;const r=find(lab[i]);let s=st.get(r);if(!s){s={x0:x,x1:x,y0:y,y1:y,n:0};st.set(r,s)}s.n++;if(x<s.x0)s.x0=x;if(x>s.x1)s.x1=x;if(y<s.y0)s.y0=y;if(y>s.y1)s.y1=y}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!lab[i])continue;const r=find(lab[i]);let s=st.get(r);if(!s){s={x0:x,x1:x,y0:y,y1:y,n:0,dk:0};st.set(r,s)}s.n++;s.dk+=dk[i];if(x<s.x0)s.x0=x;if(x>s.x1)s.x1=x;if(y<s.y0)s.y0=y;if(y>s.y1)s.y1=y}
   const hmin=Math.max(7,bw*.04),hmax=bw*.34,ch=[];
   const dashes=[];
-  for(const s of st.values()){const w=s.x1-s.x0+1,h=s.y1-s.y0+1;if(h<hmin&&w>=h*1.4&&w<bw*.2&&h>=1)dashes.push(s);if(h<hmin||h>hmax||w>h*1.5||s.n<w*h*.12)continue;if(s.x0===0||s.y0===0||s.x1===W-1||s.y1===H-1)continue;s.h=h;ch.push(s)}
+  for(const s of st.values()){const w=s.x1-s.x0+1,h=s.y1-s.y0+1;if(h<hmin&&w>=h*1.4&&w<bw*.2&&h>=1)dashes.push(s);if(h<hmin||h>hmax||w>h*4.5||s.n<w*h*.12||(w>h*1.5&&s.n>w*h*.7))continue;s.ce=w>h*1.1?Math.round(w/(h*.62)):1;if(s.x0===0||s.y0===0||s.x1===W-1||s.y1===H-1)continue;s.h=h;ch.push(s)}
   ch.sort((a,b)=>a.x0-b.x0);
   const dashBetween=(L,s)=>s.x0-L.x1<3*L.hl&&dashes.some(d=>d.x0>=L.x1-2&&d.x1<=s.x0+2&&(d.y0+d.y1)/2>L.y0&&(d.y0+d.y1)/2<L.y1);
   const lines=[];
   for(const s of ch){let best=null,bg=1e9;
-    for(const L of lines){const hm=Math.max(L.h,s.h),gap=s.x0-L.x1;if(gap>1.3*Math.max(L.hl,s.h)&&!dashBetween(L,s)||gap<-.3*L.hl)continue;
+    for(const L of lines){const hm=Math.max(L.hl,s.h),gap=s.x0-L.x1;if(gap>1.3*Math.max(L.hl,s.h)&&!dashBetween(L,s)||gap<-.3*L.hl)continue;
       const r=s.h/L.hl;if(r<.4||r>2.5)continue;
-      if(Math.abs(s.y1-L.yb)>.28*hm&&Math.abs((s.y0+s.y1)/2-L.cy)>.3*hm)continue;
+      const ov=Math.min(s.y1,L.ly1)-Math.max(s.y0,L.ly0);if(ov<.4*Math.min(s.h,L.hl))continue; // must sit level with the previous letter: keeps close lines apart
       if(gap<bg){bg=gap;best=L}}
-    if(best){best.x1=Math.max(best.x1,s.x1);best.y0=Math.min(best.y0,s.y0);best.y1=Math.max(best.y1,s.y1);best.h=Math.max(best.h,s.h);best.hl=s.h;best.yb=s.y1;best.cy=(s.y0+s.y1)/2;best.n++;best.pts.push([(s.x0+s.x1)/2,s.y1])}
-    else lines.push({x0:s.x0,x1:s.x1,y0:s.y0,y1:s.y1,h:s.h,hl:s.h,yb:s.y1,cy:(s.y0+s.y1)/2,n:1,pts:[[(s.x0+s.x1)/2,s.y1]]})}
-  const out=lines.filter(L=>L.n>=3&&L.x1-L.x0>L.h*2).sort((a,b)=>b.h-a.h).slice(0,max||7);
+    s.ct=s.dk/s.n;const thin=(s.x1-s.x0+1)<s.h*.28?1:0;if(best){best.thin+=thin;best.ct+=s.ct*s.ce;best.x1=Math.max(best.x1,s.x1);best.y0=Math.min(best.y0,s.y0);best.y1=Math.max(best.y1,s.y1);best.h=Math.max(best.h,s.h);best.hl=s.h;best.ly0=s.y0;best.ly1=s.y1;best.yb=s.y1;best.cy=(s.y0+s.y1)/2;best.n+=s.ce;best.pts.push([(s.x0+s.x1)/2,s.y1])}
+    else lines.push({thin,ct:s.ct*s.ce,x0:s.x0,x1:s.x1,y0:s.y0,y1:s.y1,h:s.h,hl:s.h,ly0:s.y0,ly1:s.y1,yb:s.y1,cy:(s.y0+s.y1)/2,n:s.ce,pts:[[(s.x0+s.x1)/2,s.y1]]})}
+  // ink contrast tells printed text from cardboard grain and shadows
+  for(const L of lines){L.ct/=L.n;L.sc=L.h*Math.min(1,L.n/6)*Math.min(1,L.ct/70)}
+  const out=lines.filter(L=>L.n>=3&&L.x1-L.x0>L.h*2&&L.ct>=32&&L.thin<L.pts.length*.6).sort((a,b)=>b.sc-a.sc).slice(0,max||7);
   for(const L of out){ // leftover tilt of the text line (label not square to the barcode, or a bent box)
     const P=L.pts,n=P.length;let mx=0,my=0;for(const[a,b]of P){mx+=a;my+=b}mx/=n;my/=n;let sxy=0,sxx=0;for(const[a,b]of P){sxy+=(a-mx)*(b-my);sxx+=(a-mx)*(a-mx)}
-    L.ang=sxx?Math.atan(Math.max(-.35,Math.min(.35,sxy/sxx))):0;if(Math.abs(L.ang)<.02)L.ang=0}
+    L.ang0=sxx?Math.atan(Math.max(-.5,Math.min(.5,sxy/sxx))):0;L.ang=Math.max(-.35,Math.min(.35,L.ang0));if(Math.abs(L.ang)<.02)L.ang=0}
   return out;
 }
 // crop one line out of the hi-res picture, scaled so its text is th px tall
@@ -212,11 +255,11 @@ const NW=Math.max(2,Math.min(3,(navigator.hardwareConcurrency||4)>>1));
 const pool=[];const q=[];let ready=false;
 const WL='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#-.: ';
 function ocr(canvas,psm,prio){return new Promise(res=>{const j={canvas,psm,res,prio:prio||0};let i=q.length;while(i>0&&q[i-1].prio<j.prio)i--;q.splice(i,0,j);drain()})}
-function drain(){for(const w of pool){if(w.busy||!q.length)continue;const j=q.shift();w.busy=true;(async()=>{let t='';try{if(w.psm!==j.psm){await w.w.setParameters({tessedit_pageseg_mode:j.psm,tessedit_char_whitelist:j.psm==='7'?WL:''});w.psm=j.psm}const r=await w.w.recognize(j.canvas);t=r.data.text||''}catch(e){}w.busy=false;j.res(t);drain()})()}}
-(async()=>{
-  try{const ws=await Promise.all(Array.from({length:NW},()=>Tesseract.createWorker('eng',1)));for(const w of ws){await w.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:WL});pool.push({w,psm:'7',busy:false})}ready=true;if(stream&&!paused)$('hud').textContent='Point at a label: barcode and numbers in view';drain();pump()}
-  catch(e){if(stream)$('hud').textContent='Text reader failed to load. UPCs still save; type the numbers or Capture.'}
-})();
+function drain(){for(const w of pool){if(w.busy||!q.length)continue;const j=q.shift();w.busy=true;(async()=>{let t='';try{if(w.psm!==j.psm){await w.w.setParameters({tessedit_pageseg_mode:j.psm==='7d'?'7':j.psm,tessedit_char_whitelist:j.psm==='7'?WL:j.psm==='7d'?'0123456789-':''});w.psm=j.psm}const r=await w.w.recognize(j.canvas);t=r.data.text||''}catch(e){}w.busy=false;j.res(t);drain()})()}}
+(async function boot(tries){
+  try{if(!window.Tesseract){const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';document.head.appendChild(sc);throw new Error('no reader')}const ws=await Promise.all(Array.from({length:NW},()=>Tesseract.createWorker('eng',1)));for(const w of ws){await w.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:WL});pool.push({w,psm:'7',busy:false})}ready=true;if(stream&&!paused)$('hud').textContent='Point at a label: barcode and numbers in view';drain();pump()}
+  catch(e){if(tries<3){setTimeout(()=>boot(tries+1),3000*(tries+1));return}if(stream)$('hud').textContent='Text reader failed to load (no signal?). UPCs still save; tap a listed part or type it.'}
+})(0);
 
 // ---------- snapshots around a barcode ----------
 // Region in barcode widths (barcode's top-left = 0,0). GM/ACDelco: numbers above the
@@ -261,15 +304,21 @@ async function readPic(c,bw,prio,deep){
 // ---------- items ----------
 const snaps={}; // id -> {pics:[canvas],read:n,last}
 let inView='',lastHit=0;
-function newItem(o){const it=Object.assign({id:o.upc||('p'+Date.now()+Math.floor(Math.random()*1e3)),at:Date.now(),lot:lot||''},o);items.unshift(it);save();return it}
+function newItem(o){const L=o.lot!=null?o.lot:(lot||'');const it=Object.assign({id:o.upc?o.upc+'@'+L:('p'+Date.now()+Math.floor(Math.random()*1e3)),at:Date.now(),lot:L},o);
+  // same UPC already identified in another lot: reuse that answer, no reading needed
+  if(it.upc&&!it.part){const k=items.find(i=>i.upc===it.upc&&i.part&&(i.ok||i.manual));if(k){it.part=k.part;it.brand=k.brand;it.alt=k.alt;it.ok=true;it.altOk=true;it.known=1}}
+  items.unshift(it);save();return it}
+const byUpc=(u,L)=>items.find(i=>i.upc===u&&(i.lot||'')===(L==null?(lot||''):L));
+// one physical label read twice (once from text, once via its barcode): keep the barcode one
+function mergeSame(it){if(!it.upc||!it.part)return;const k=nk(it.part);const j=items.findIndex(i=>i!==it&&!i.upc&&!i.sent&&(i.lot||'')===(it.lot||'')&&nk(i.part)===k);if(j>=0){dropThumb(items[j].id);items.splice(j,1);save()}}
 function label(it){return(it.brand?it.brand+' ':'')+it.part+(it.alt?'  ('+it.alt+')':'')}
 function vote(it,got,w){
   it.v=it.v||{};let any=false;
-  for(const f of FIELDS)if(got[f]){any=true;const o=it.v[f]=it.v[f]||{};o[got[f]]=(o[got[f]]||0)+(w||1)}
+  for(const f of FIELDS)if(got[f]){any=true;const val=f==='mopar'||f==='mc'?got[f]:fixCat(got[f],it.lot);const o=it.v[f]=it.v[f]||{};o[val]=(o[val]||0)+(w||1)}
   if(!any||it.manual)return;
   const was=it.part||'',hadOk=!!it.ok;
   derive(it);if(it.part!==was||it.ok!==hadOk)it.sent=false;save();
-  if(!hadOk&&it.ok){delete it.gaveUp;beep(S.hit);navigator.vibrate&&navigator.vibrate(40);if(it.id===inView||Date.now()-lastHit>1500)$('hud').textContent='✓ '+label(it);lastHit=Date.now();render(it.id)}
+  if(!hadOk&&it.ok){delete it.gaveUp;mergeSame(it);beep(S.hit);navigator.vibrate&&navigator.vibrate(40);if(it.id===inView||Date.now()-lastHit>1500)$('hud').textContent='✓ '+label(it);lastHit=Date.now();render(it.id)}
   else if(!it.ok&&it.part){if(it.id===inView)$('hud').textContent=label(it)+'? checking…';if(was!==it.part)render()}
 }
 let pumping=0;
@@ -320,8 +369,90 @@ async function detectFrame(){
   codes=await det.detect(cropC);
   return codes.map(b=>({rawValue:b.rawValue,format:b.format,boundingBox:{x:cx+b.boundingBox.x/k,y:cy+b.boundingBox.y/k,width:b.boundingBox.width/k,height:b.boundingBox.height/k},cornerPoints:(b.cornerPoints||[]).map(p=>({x:cx+p.x/k,y:cy+p.y/k}))}));
 }
-async function tick(){
-  if(!stream)return;
+// ---------- reading the label's text straight from the video (no barcode needed) ----------
+// The part number is the biggest text on a GM / ACDelco label, usually much easier to see than
+// the tiny barcode. Whenever the readers are free, the on-screen part of the frame is searched for
+// text lines (two sizes of text), the biggest few are read, and frames vote. A number on the lot's
+// listing counts on the first read; a "GM#"/"ACD#"-labelled number on 2 frames; a bare number on 4.
+let txBusy=false,txLast=0;const fr={v:{},t:0};
+function viewRect(v){const W=v.videoWidth||v.width,H=v.videoHeight||v.height,ew=v.clientWidth||W,eh=v.clientHeight||H;
+  const s=Math.max(ew/W,eh/H),vw=Math.min(W,ew/s),vh=Math.min(H,eh/s);return{x:(W-vw)/2+vw*.03,y:(H-vh)/2+vh*.04,w:vw*.94,h:vh*.92}}
+function rotC(src,a){const co=Math.abs(Math.cos(a)),si=Math.abs(Math.sin(a)),c=document.createElement('canvas');c.width=Math.round(src.width*co+src.height*si);c.height=Math.round(src.width*si+src.height*co);
+  const x=c.getContext('2d',{willReadFrequently:true});
+  // fill the new corners with the picture's average colour, so their edges don't look like ink
+  const m=document.createElement('canvas');m.width=m.height=8;const mx=m.getContext('2d',{willReadFrequently:true});mx.drawImage(src,0,0,8,8);const d=mx.getImageData(0,0,8,8).data;const av=[0,0,0];for(let i=0;i<d.length;i+=4){av[0]+=d[i];av[1]+=d[i+1];av[2]+=d[i+2]}
+  x.fillStyle='rgb('+av.map(v=>Math.round(v/64)).join(',')+')';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.translate(c.width/2,c.height/2);x.rotate(-a);x.drawImage(src,-src.width/2,-src.height/2);return c}
+// the label's overall tilt, from how its text lines slope (n-weighted median)
+function tiltOf(src){const k=Math.min(1,720/src.width),sm=k<1?scaled(src,k):src;const Ls=findLines(sm,120,8).filter(L=>L.n>=4);if(!Ls.length)return{a:0,n:0};
+  const a=[];for(const L of Ls)for(let i=0;i<L.n;i++)a.push(L.ang0);a.sort((x,y)=>x-y);return{a:a[a.length>>1],n:a.length}}
+let lastTilt=0,frameN=0;
+async function straighten(c){
+  // start from the last frame's tilt (labels stay put), then correct what's left
+  let base=lastTilt,r=Math.abs(base)>.04?rotC(c,base):c;let t=tiltOf(r);
+  if(t.n<6)for(const b of [.3,-.3]){const r2=rotC(c,base+b),t2=tiltOf(r2);if(t2.n>t.n+3){base+=b;r=r2;t=t2}} // steeply tilted: try turning it
+  if(Math.abs(t.a)>.04){base+=t.a;r=rotC(c,base);t=tiltOf(r);if(Math.abs(t.a)>.04){base+=t.a;r=rotC(c,base)}}
+  lastTilt=Math.abs(base)<1?base:0;return r}
+function linesMulti(src){
+  // find lines on two small copies: one for small text, one for big (close-up) text
+  const out=[];
+  for(const tw of [960,400]){const k=Math.min(1,tw/src.width),sm=k<1?scaled(src,k):src;
+    for(const L of findLines(sm,120,8)){const c=[(L.x0+L.x1)/2/k,(L.y0+L.y1)/2/k];
+      if(out.some(o=>c[0]>o.L.x0/o.k&&c[0]<o.L.x1/o.k&&c[1]>o.L.y0/o.k&&c[1]<o.L.y1/o.k))continue;out.push({L,k})}}
+  return out.sort((a,b)=>b.L.sc/b.k-a.L.sc/a.k).slice(0,8);
+}
+async function readFrame(src,r){
+  r=r||{x:0,y:0,w:src.width,h:src.height};const k=Math.min(1,1700/r.w);
+  const fullC=document.createElement('canvas'),fullX=fullC.getContext('2d',{willReadFrequently:true});
+  fullC.width=Math.round(r.w*k);fullC.height=Math.round(r.h*k);fullX.drawImage(src,r.x,r.y,r.w,r.h,0,0,fullC.width,fullC.height);
+  const st=await straighten(fullC);
+  const Ls=linesMulti(st);if(!Ls.length){if(++frameN%4===0)lastTilt=0;return{}}
+  const tdp=TD?tdRead(fullC):null;
+  const th=[34,42,30][(frameN++)%3]; // a different text size each frame: independent votes
+  const cv=Ls.map(o=>lineCanvas(st,o.L,o.k,th));
+  const texts=await Promise.all(cv.map(c=>ocr(c,'7',1)));
+  // mostly-digit lines (GM numbers): read again as digits only, which fixes 1/I/A and 6/G mix-ups
+  const dl=texts.map((t,i)=>{const d=(t.match(/\d/g)||[]).length,a=(t.match(/[A-Z]/g)||[]).length;return d>=5&&a<=3&&!/[A-Z]{2}\d|\d[A-Z]\d{2}/.test(t.replace(/\s/g,''))?i:-1}).filter(i=>i>=0);
+  if(dl.length)(await Promise.all(dl.map(i=>ocr(cv[i],'7d',1)))).forEach((t,n)=>texts.push(t));
+  const got=parseText(texts.join('\n'));
+  if(tdp){const g2=await tdp;for(const f of FIELDS)if(!got[f]&&g2[f]){got[f]=g2[f];if(f==='gm')got.gmL=g2.gmL;if(f==='acd')got.acdL=g2.acdL}}
+  got.pic=fullC;return got;
+}
+function frameVote(got){
+  const now=Date.now();if(now-fr.t>2500){fr.v={};fr.n=0}
+  const L=lot||'';let any=false;
+  for(const f of FIELDS){if(!got[f])continue;const val=f==='mopar'||f==='mc'?got[f]:fixCat(got[f],L);
+    const w=inCat(val,L)?2:((f==='gm'&&!got.gmL)||(f==='acd'&&!got.acdL)||f==='mc')?.5:1;
+    const o=fr.v[f]=fr.v[f]||{};o[val]=(o[val]||0)+w;any=true}
+  if(!any)return null;fr.t=now;fr.n=(fr.n||0)+1;
+  const t={v:fr.v,lot:L};derive(t);
+  if(!t.part)return null;
+  if(t.brand==='ACDelco'&&fr.n<2)t.ok=false; // GM labels carry an ACD# too: give the GM# a frame to show up
+  if(!t.ok){const k=nk(t.part);if(!items.some(i=>(i.lot||'')===L&&i.part&&(nk(i.part)===k||nk(i.alt)===k))){$('hud').textContent=label(t)+'? checking…';seen.t=now}return null}
+  fr.v={};fr.n=0;return t;
+}
+function useText(t){
+  const now=Date.now();seen.t=now;
+  // a barcode in view that is still being read: this is its answer
+  const iv=inView&&items.find(i=>i.id===inView);
+  if(iv&&!iv.manual&&!iv.ok){iv.v=iv.v||{};for(const f in t.v)for(const[val,n]of Object.entries(t.v[f])){const o=iv.v[f]=iv.v[f]||{};o[val]=(o[val]||0)+n+1}derive(iv);if(iv.ok){delete iv.gaveUp;mergeSame(iv);iv.sent=false;save();beep(S.hit);navigator.vibrate&&navigator.vibrate(40);$('hud').textContent='✓ '+label(iv);render(iv.id)}return}
+  const L=lot||'',k=nk(t.part);
+  const have=items.find(i=>(i.lot||'')===L&&i.part&&(nk(i.part)===k||(i.alt&&nk(i.alt)===k)));
+  // read earlier as just its ACD#: now the GM# is known too
+  const up=t.alt&&items.find(i=>(i.lot||'')===L&&!i.manual&&!i.sent&&i.brand==='ACDelco'&&nk(i.part)===nk(t.alt)&&now-i.at<60000);
+  if(up){Object.assign(up,{part:t.part,brand:t.brand,alt:t.alt,altOk:true,ok:true});save();beep(S.hit);$('hud').textContent='✓ '+label(up);render(up.id);return}
+  if(have){if(!have.seen||now-have.seen>4000){beep(S.seen);$('hud').textContent='Have '+label(have)+(L?' in lot '+L:'')}have.seen=now;return}
+  const it=newItem({upc:'',src:'text',part:t.part,brand:t.brand,alt:t.alt,ok:true,altOk:t.altOk,v:JSON.parse(JSON.stringify(t.v)),seen:now});
+  if(t.pic)putThumb(it.id,scaled(t.pic,Math.min(1,900/t.pic.width)));
+  beep(S.hit);navigator.vibrate&&navigator.vibrate(40);$('hud').textContent='✓ '+label(it)+(t.cat?' · on lot list':'');render(it.id);
+}
+async function textTick(){
+  txBusy=true;txLast=Date.now();
+  try{const v=$('vid');const got=await readFrame(v,viewRect(v));const pic=got.pic;if(!paused&&stream){const t=frameVote(got);if(t){t.pic=pic;useText(t)}}}catch(e){}
+  txBusy=false;
+}
+let loopId=0;
+async function tick(id){
+  if(!stream||id!==loopId)return;
   if(!paused&&det&&!busy){
     busy=true;
     try{
@@ -330,28 +461,31 @@ async function tick(){
       for(const b of codes){
         const c=normUpc(b.rawValue);
         if(!c){const pc=codePart(b.rawValue);if(pc){parts.push(pc);any=true}continue}
-        any=true;inView=c;upcHere=c;
-        let it=items.find(i=>i.id===c);
-        if(!it){it=newItem({upc:c});render(c);beep(S.seen);navigator.vibrate&&navigator.vibrate(15);$('hud').textContent='UPC '+c+' · reading…'}
+        any=true;upcHere=c;
+        let it=byUpc(c);
+        if(!it){it=newItem({upc:c});render(it.id);if(it.known){mergeSame(it);beep(S.hit);navigator.vibrate&&navigator.vibrate(40);$('hud').textContent='✓ '+label(it)+' (known UPC)'}else{beep(S.seen);navigator.vibrate&&navigator.vibrate(15);$('hud').textContent='UPC '+c+' · reading…'}}
         else if(!seen[c]||now-seen[c]>3000){beep(S.seen);$('hud').textContent=it.ok||it.manual?'Have '+c+' → '+label(it):'UPC '+c+' · reading…'}
-        seen[c]=now;
+        seen[c]=now;const id=it.id;inView=id;
         if(!it.manual&&(!it.ok||!it.altOk)){
-          const sn=snaps[c]=snaps[c]||{pics:[],read:0,last:0};
+          const sn=snaps[id]=snaps[id]||{pics:[],read:0,last:0};
           if(sn.pics.length<4&&now-sn.last>300){const sc=snap($('vid'),b,230);
             if(sc==='far'){if(!it.part)$('hud').textContent='UPC '+c+' · move closer so the numbers are bigger'}
-            else{sn.pics.push(sc);sn.last=now;if(sn.pics.length===1)putThumb(c,sc);if(it.gaveUp){delete it.gaveUp;render()}}}
-          const ks=Object.keys(snaps);if(ks.length>8)for(const k of ks.slice(0,ks.length-8))if(k!==c)delete snaps[k];
+            else{sn.pics.push(sc);sn.last=now;if(sn.pics.length===1)putThumb(id,sc);if(it.gaveUp){delete it.gaveUp;render()}}}
+          const ks=Object.keys(snaps);if(ks.length>8)for(const k of ks.slice(0,ks.length-8))if(k!==id)delete snaps[k];
           pump();
         }
       }
-      for(const pc of parts)onPartCode(pc,upcHere,now);
+      for(const pc of parts)onPartCode(pc,upcHere&&inView,now);
+      // readers free (nothing waiting on a barcode snapshot): read the text in the frame directly
+      const ivIt=inView&&items.find(i=>i.id===inView);
+      if(ready&&!txBusy&&!pumping&&!q.length&&!capBusy&&now-txLast>250&&$('vid').videoWidth&&!(ivIt&&(ivIt.ok||ivIt.manual)))textTick();
       if(!upcHere)inView='';
       $('frame').classList.toggle('hit',any);
       if(!any&&now-Math.max(0,...Object.values(seen))>2500&&!capBusy)$('hud').textContent=ready?'Point at a label, or tap Capture':'Loading text reader…';
     }catch(e){$('hud').textContent='Camera error: '+(e.message||e)}
     busy=false;
   }
-  setTimeout(tick,70);
+  setTimeout(()=>tick(id),70);
 }
 // ---------- Capture: full-resolution still, read slowly and carefully ----------
 let capBusy=0;
@@ -372,13 +506,14 @@ async function capture(){
     let found=0;
     if(upcs.length){
       for(const {c,b} of upcs){
-        let it=items.find(i=>i.id===c);if(!it){it=newItem({upc:c,lot:capLot});render(c)}
-        if(parts.length===1&&upcs.length===1){onPartCode(parts[0],c,Date.now())}
+        let it=byUpc(c,capLot);if(!it){it=newItem({upc:c,lot:capLot});render(it.id)}
+        if(parts.length===1&&upcs.length===1){onPartCode(parts[0],it.id,Date.now())}
         if(it.manual||(it.ok&&it.altOk))continue;
         const sc=snap(img,b,320);
         const pic=sc==='far'?snapLoose(img,b):sc;putThumb(c,pic);
         const rs=await readPic(pic,pic.bw,3,true);
         for(const r of rs)vote(it,r);
+        if(!it.ok&&!it.manual){const W=img.width,k=Math.min(1,2400/W);vote(it,await readFrame(scaled(img,k)))} // numbers not where expected: read the whole photo too
         if(it.part)found++;
         if(!it.ok&&it.part){it.capNote=1}
         if(!it.part){it.gaveUp=true}save();render(it.id);
@@ -390,15 +525,17 @@ async function capture(){
       if(parts.length){for(const pc of parts)onPartCode(pc,'',Date.now());found=parts.length}
       else{
         putThumb(it.id,scaled(pic,Math.min(1,1000/pic.width)));render(it.id);
-        let rs=await readPic(pic,pic.width/9,3,true);
+        let rs=await readPic(pic,pic.width/9,3,true);rs.push(await readFrame(pic));
         // nothing? the label may be sideways: try it turned both ways
         for(const dir of [1,-1]){if(rs.some(r=>Object.keys(r).length))break;rs=await readPic(rot90(pic,dir),pic.width/9,3,true)}
         for(const r of rs)vote(it,r);
-        if(it.part){found++;if(!it.ok){it.ok=true;it.capNote=1}}else it.gaveUp=true;
+        if(it.part){found++;if(!it.ok){it.ok=true;it.capNote=1}
+          const dup=items.find(i=>i!==it&&(i.lot||'')===capLot&&i.part&&nk(i.part)===nk(it.part));if(dup){dropThumb(it.id);items.splice(items.indexOf(it),1);dup.seen=Date.now()}}
+        else it.gaveUp=true;
         save();render(it.id);
       }
     }
-    const got=items.filter(i=>i.at>=t0cap||upcs.find(u=>u.c===i.id)).filter(i=>i.part);
+    const got=items.filter(i=>i.at>=t0cap||upcs.find(u=>u.c===i.upc&&(i.lot||'')===capLot)).filter(i=>i.part);
     if(found&&got.length){beep(S.hit);$('hud').textContent='📸 ✓ '+got.slice(0,2).map(label).join(' · ')+(got.some(i=>i.capNote)?'  (check it)':'')}
     else{beep(S.need);$('hud').textContent='📸 Couldn\'t read that photo. It\'s saved: tap 📷 in the list to type it.'}
   }catch(e){$('hud').textContent='Capture failed: '+(e.message||e)}
@@ -409,17 +546,32 @@ $('cap').onclick=capture;
 // ---------- UI ----------
 function guessBrand(p){p=(p||'').toUpperCase();if(/^\d{8}$/.test(p))return 'GM';if(/^\d{8}A[A-Z]$/.test(p))return 'Mopar';if(FORD_RE.test(p.replace(/-/g,' ')))return 'Ford';if(ACD_RE.test(p))return 'ACDelco';if(/^[A-Z]{2,4}-\d/.test(p))return 'Motorcraft';return ''}
 function setManual(it,part,alt){part=(part||'').trim().toUpperCase();alt=(alt||'').trim().toUpperCase();if(!part&&!alt)return false;it.manual=true;it.part=part||alt;it.alt=part?alt:'';it.altOk=true;it.ok=true;it.brand=guessBrand(it.part);delete it.gaveUp;it.sent=false;save();dropThumb(it.id);delete snaps[it.id];return true}
+// the lot's listed part numbers: ✓ once read; tap one to fill it in by hand
+function renderLot(){
+  const ps=LP[lot]||[],el=$('lp');if(!ps.length){el.innerHTML='';return}
+  const got=new Set(items.filter(i=>(i.lot||'')===lot&&i.part).map(i=>nk(i.part)));
+  const n=ps.filter(p=>got.has(nk(p))).length;
+  const todo=ps.filter(p=>!got.has(nk(p))),show=renderLot.all||todo.length<=9?todo:todo.slice(0,8);
+  el.innerHTML='<div class="h">Lot '+esc(lot)+' lists '+ps.length+' part'+(ps.length>1?'s':'')+(n?' · '+n+' found':'')+'. Tap one to add it by hand.</div>'+show.map(p=>'<button class="chip" data-chip="'+esc(p)+'">'+esc(p)+'</button>').join('')+(show.length<todo.length?'<button class="chip" data-more="1">+'+(todo.length-show.length)+' more</button>':'')+ps.filter(p=>got.has(nk(p))).map(p=>'<button class="chip got" data-chip="'+esc(p)+'">✓ '+esc(p)+'</button>').join('');
+}
+$('lp').addEventListener('click',e=>{if(e.target.closest('[data-more]')){renderLot.all=1;renderLot();return}const b=e.target.closest('[data-chip]');if(!b)return;const p=b.dataset.chip,L=lot||'';
+  if(items.some(i=>(i.lot||'')===L&&i.part&&nk(i.part)===nk(p))){toast('Already have '+p+' in lot '+L);return}
+  // the newest unread label in this lot (from the last 2 minutes) gets it; otherwise a new entry
+  const it=items.find(i=>(i.lot||'')===L&&!i.part&&Date.now()-i.at<120000);
+  if(it)setManual(it,p,'');else{const n=newItem({upc:'',src:'list'});setManual(n,p,'')}
+  beep(S.hit);toast('Added '+p+(it&&it.upc?' to UPC '+it.upc:''));render()});
 function render(flash){
+  renderLot();
   const ae=document.activeElement;if(ae&&ae.closest&&ae.closest('#list')&&ae.tagName==='INPUT'){clearTimeout(render.t);render.t=setTimeout(()=>render(flash),800);return}
   const un=items.filter(i=>!i.sent&&i.part).length;
   $('cnt').textContent=items.length+' total · '+un+' not sent';
   $('send').textContent=un?'Send '+un+' to scanner':'Send to scanner';
   $('list').innerHTML=items.map((i,n)=>{
     const st=i.ok||i.manual?(i.capNote?' <span class="st">from photo, check it</span>':''):(i.gaveUp?' <span class="st bad">couldn\'t read · tap 📷</span>':(i.part?' <span class="st">checking…</span>':' <span class="st">reading…</span>'));
-    return '<div class="item'+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'"><div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):(i.src==='photo'?'photo':'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"></div></div><div class="btns">'+(i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
+    return '<div class="item'+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'"><div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"></div></div><div class="btns">'+(i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
 }
 $('list').addEventListener('change',e=>{const i=e.target.closest('input');if(!i)return;const it=items[+i.dataset.n];if(!it)return;
-  if(i.dataset.f==='lot'){it.lot=i.value.replace(/\D/g,'');it.sent=false;save();render();return}
+  if(i.dataset.f==='lot'){it.lot=normLot(i.value);it.sent=false;save();render();return}
   const row=i.closest('.item');if(!setManual(it,row.querySelector('[data-f=part]').value,row.querySelector('[data-f=alt]').value))it.part='';delete it.capNote;save();render()});
 $('list').addEventListener('click',e=>{const pb=e.target.closest('[data-pic]');if(pb){showPic(pb.dataset.pic);return}const b=e.target.closest('[data-del]');if(!b)return;const it=items[+b.dataset.del];dropThumb(it.id);delete snaps[it.id];items.splice(+b.dataset.del,1);save();render()});
 async function showPic(id){
@@ -434,13 +586,13 @@ async function showPic(id){
   o.querySelector('#psave').onclick=()=>{if(setManual(it,o.querySelector('#pgm').value,o.querySelector('#pacd').value)){delete it.capNote;save();beep(S.hit)}close();render()};
 }
 // ---------- lot ----------
-function setLot(v,quiet){lot=String(v||'').replace(/\D/g,'').slice(0,6);LS.set('lot',lot);if($('lot').value!==lot)$('lot').value=lot;if(!quiet&&lot){toast('Lot '+lot+': new labels go to this lot')}}
+function setLot(v,quiet){lot=normLot(v);renderLot.all=0;LS.set('lot',lot);if($('lot').value!==lot)$('lot').value=lot;renderLot();if(!quiet&&lot){toast('Lot '+lot+(LP[lot]?' · lists '+LP[lot].length+' part #s':'')+': new labels go here')}}
 $('lot').value=lot;
 $('lot').addEventListener('input',()=>setLot($('lot').value,true));
 $('lot').addEventListener('change',()=>setLot($('lot').value));
 $('lot').addEventListener('keydown',e=>{if(e.key==='Enter')$('lot').blur()});
-$('lotup').onclick=()=>{setLot(String((+lot||0)+1));beep(S.seen)};
-$('lotdn').onclick=()=>{if(+lot>1){setLot(String(+lot-1));beep(S.seen)}};
+$('lotup').onclick=()=>{setLot(String((parseInt(lot)||0)+1));beep(S.seen)};
+$('lotdn').onclick=()=>{const n=parseInt(lot)||0;if(n>1){setLot(String(n-1));beep(S.seen)}};
 // ---------- send ----------
 const BCODE={GM:'GM',ACDelco:'ACD',Ford:'FORD',Motorcraft:'FORD',Mopar:'OTH'};
 // entry: upc:part:brand:alt:lot  (upc may be empty for photo / part-barcode items)
@@ -461,7 +613,7 @@ $('send').onclick=()=>{
   const o=document.createElement('div');o.className='sheet';
   o.innerHTML='<h3>'+(nolot.length===1?'Which lot is this label from?':'Which lot are these '+nolot.length+' labels from?')+'</h3><input class="bigin" id="slot" inputmode="numeric" autocomplete="off" placeholder="Lot #"><button class="pri" id="sgo">Send '+sel.length+' to scanner</button><button id="sno">Send without a lot</button><button id="sx">Cancel</button>';
   document.body.appendChild(o);const inp=o.querySelector('#slot');inp.value=lot||'';setTimeout(()=>{inp.focus();inp.select()},50);
-  const go=v=>{v=String(v||'').replace(/\D/g,'');if(v){nolot.forEach(i=>i.lot=v);setLot(v,true);save()}o.remove();doSend()};
+  const go=v=>{v=normLot(v);if(v){nolot.forEach(i=>i.lot=v);setLot(v,true);save()}o.remove();doSend()};
   o.querySelector('#sgo').onclick=()=>go(inp.value);inp.addEventListener('keydown',e=>{if(e.key==='Enter')go(inp.value)});
   o.querySelector('#sno').onclick=()=>go('');o.querySelector('#sx').onclick=()=>o.remove();
 };
@@ -474,7 +626,7 @@ async function setZoom(z){z=Math.max(zmin,Math.min(zmax,z));try{await track.appl
 $('zoom').onclick=()=>{const cur=LS.get('zoom',2);const steps=[1,2,3].filter(z=>z<=zmax);const nx=steps[(steps.indexOf(cur)+1)%steps.length]||1;setZoom(nx);beep(S.seen)};
 function stopCam(){try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}stream=null;track=null;imgCap=null;$('vid').srcObject=null;try{wake&&wake.release()}catch(e){}wake=null;$('camv').hidden=true;$('startv').hidden=false;$('go').textContent='Start camera';$('torch').classList.remove('on');paused=false;$('pause').classList.remove('on');$('pause').textContent='Pause'}
 $('stop').onclick=()=>{stopCam();toast('Camera off. Everything read so far is saved.')};
-$('go').onclick=async()=>{
+async function startCam(){
   beep([[1,0,.01]]);
   if(!('BarcodeDetector' in window)){$('sup').textContent='This browser has no built-in barcode reader. Use Chrome on Android.';return}
   try{det=det||new BarcodeDetector({formats:['upc_a','ean_13','upc_e','code_128','code_39']})}catch(e){det=new BarcodeDetector()}
@@ -490,13 +642,18 @@ $('go').onclick=async()=>{
   try{if('ImageCapture' in window)imgCap=new ImageCapture(track)}catch(e){imgCap=null}
   $('vid').srcObject=stream;$('startv').hidden=true;$('camv').hidden=false;
   try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen')}catch(e){}
-  tick();
+  tick(++loopId);
   $('hud').textContent=ready?'Point at a label, or tap Capture':'Loading text reader (first time only)…';
-};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream&&!stream.active)stopCam()});
+}
+$('go').onclick=startCam;
+// Coming back from the scanner (or the screen turning off) can kill the camera: bring it back by itself.
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden||!stream)return;
+  if(!stream.active||!track||track.readyState==='ended'){try{stream.getTracks().forEach(t=>t.stop())}catch(e){}stream=null;await startCam();if(stream)toast('Camera back on')}
+  else{try{if('wakeLock' in navigator&&(!wake||wake.released))wake=await navigator.wakeLock.request('screen')}catch(e){}}});
 render();
 // test hooks (harmless in normal use)
-window.__lc={lineCanvas,ocr,findLines,readPic,snap,parseText,codePart,capture,items:()=>items,isReady:()=>ready,setDet:d=>{det=d},setStream:s=>{stream=s},scaled,rot90};
+window.__lc={straighten,linesMulti,readFrame,frameVote,useText,inCat,fixCat,setLot,lineCanvas,ocr,findLines,readPic,snap,parseText,codePart,capture,items:()=>items,isReady:()=>ready,setDet:d=>{det=d},setStream:s=>{stream=s},scaled,rot90};
 })();
 </script>
 </body></html>

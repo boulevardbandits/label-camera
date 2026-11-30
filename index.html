@@ -59,7 +59,7 @@ button.armed{background:#b3261e;border-color:#b3261e}
 .condbar button.on[data-c="S"],.cb.S{background:#0a7d3c;border-color:#0a7d3c;color:#fff}
 .condbar button.on[data-c="O"],.cb.O{background:#b45f00;border-color:#b45f00;color:#fff}
 .condbar button.on[data-c=""]{background:#444;color:#fff}
-.sheet{position:fixed;inset:0;background:#0b0c0fee;z-index:9;display:flex;flex-direction:column;gap:12px;padding:16px;overflow:auto}
+.sheet{position:fixed;inset:0;background:#0b0c0f;z-index:9;display:flex;flex-direction:column;gap:12px;padding:16px;overflow:auto}
 .sheet img{width:100%;border-radius:10px;background:#fff}
 .sheet .pn input{font-size:24px}
 .sheet h3{margin:0;font-size:20px}
@@ -642,7 +642,7 @@ function snapLoose(img,b){const bw=Math.max(95,b.boundingBox.width);const bb={x:
 $('cap').onclick=shoot;
 // ---------- UI ----------
 function guessBrand(p){p=(p||'').toUpperCase();if(/^\d{8}$/.test(p))return 'GM';if(/^\d{8}A[A-Z]$/.test(p))return 'Mopar';if(FORD_RE.test(p.replace(/-/g,' ')))return 'Ford';if(ACD_RE.test(p))return 'ACDelco';if(/^[A-Z]{2,4}-\d/.test(p))return 'Motorcraft';return ''}
-function setManual(it,part,alt){part=(part||'').trim().toUpperCase();alt=(alt||'').trim().toUpperCase();if(!part&&!alt)return false;it.manual=true;it.part=part||alt;it.alt=part?alt:'';it.altOk=true;it.ok=true;it.brand=guessBrand(it.part);delete it.gaveUp;it.sent=false;save();dropThumb(it.id);delete snaps[it.id];return true}
+function setManual(it,part,alt){part=(part||'').trim().toUpperCase();alt=(alt||'').trim().toUpperCase();if(!part&&!alt)return false;if(it.sent&&it.part&&nk(it.part)!==nk(part||alt)&&!it.was)it.was=it.part;it.manual=true;it.part=part||alt;it.alt=part?alt:'';it.altOk=true;it.ok=true;it.brand=guessBrand(it.part);delete it.gaveUp;it.sent=false;save();dropThumb(it.id);delete snaps[it.id];return true}
 // the lot's listed part numbers: ✓ once read; tap one to fill it in by hand
 function renderLot(){
   const ps=LP[lot]||[],el=$('lp');if(!ps.length){el.innerHTML='';return}
@@ -684,25 +684,34 @@ function render(flash){
   $('send').textContent=un?'Send '+un+' to scanner':'Send to scanner';
   const LIST=$('list');LIST.innerHTML=items.map((i,n)=>{
     const st=i.ok||i.manual?(i.capNote?' <span class="st">from photo, check it</span>':''):(i.gaveUp?' <span class="st bad">couldn\'t read · tap 📷</span>':(i.part?' <span class="st">checking…</span>':' <span class="st">reading…</span>'));
-    return '<div class="item'+(i.photo?' hasph':'')+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'">'+(i.photo?'<img class="ph" alt="" data-ph="'+esc(i.photo)+'">':'')+'<div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list',typed:'typed'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"><span class="qty'+(qn(i)>1?' many':'')+'"><button data-qm="'+n+'">−</button><b>×'+qn(i)+'</b><button data-qp="'+n+'">+</button></span></div></div><div class="btns">'+(i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button class="cb '+(i.cond||'')+'" data-cond="'+n+'">'+(i.cond==='O'?'Opened':i.cond==='S'?'Sealed':'Box?')+'</button><button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
+    return '<div class="item'+(i.photo?' hasph':'')+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'">'+(i.photo?'<img class="ph" alt="" data-ph="'+esc(i.photo)+'" data-id="'+esc(i.id)+'">':'')+'<div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list',typed:'typed'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"><span class="qty'+(qn(i)>1?' many':'')+'"><button data-qm="'+n+'">−</button><b>×'+qn(i)+'</b><button data-qp="'+n+'">+</button></span></div></div><div class="btns">'+(i.photo?'<button data-pic="'+esc(i.id)+'">✏️</button>':i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button class="cb '+(i.cond||'')+'" data-cond="'+n+'">'+(i.cond==='O'?'Opened':i.cond==='S'?'Sealed':'Box?')+'</button><button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
   LIST.querySelectorAll('img[data-ph]').forEach(async im=>{const u=await photoSrc(im.dataset.ph);if(u)im.src=u});
 }
 $('list').addEventListener('change',e=>{const i=e.target.closest('input');if(!i)return;const it=items[+i.dataset.n];if(!it)return;
   if(i.dataset.f==='lot'){it.lot=normLot(i.value);it.sent=false;save();render();return}
   const row=i.closest('.item');if(!setManual(it,row.querySelector('[data-f=part]').value,row.querySelector('[data-f=alt]').value))it.part='';delete it.capNote;save();render()});
 $('list').addEventListener('click',e=>{const cb=e.target.closest('[data-cond]');if(cb){const it=items[+cb.dataset.cond];if(it){it.cond=it.cond==='S'?'O':it.cond==='O'?'':'S';it.sent=false;save();render()}return}const qb=e.target.closest('[data-qm],[data-qp]');if(qb){const it=items[+(qb.dataset.qm??qb.dataset.qp)];if(!it)return;const up=qb.dataset.qp!=null;if(!up&&qn(it)<=1){toast('Tap ✕ to remove it.',true);return}bump(it,up?1:-1);render();return}
-  const pi=e.target.closest('img[data-ph]');if(pi){zoomPhoto(pi.dataset.ph);return}const pb=e.target.closest('[data-pic]');if(pb){showPic(pb.dataset.pic);return}const b=e.target.closest('[data-del]');if(!b)return;const it=items[+b.dataset.del];removeItem(it);save();render()});
+  const pi=e.target.closest('img[data-id]');if(pi){showPic(pi.dataset.id);return}const pb=e.target.closest('[data-pic]');if(pb){showPic(pb.dataset.pic);return}const b=e.target.closest('[data-del]');if(!b)return;const it=items[+b.dataset.del];removeItem(it);save();render()});
 async function zoomPhoto(id){const u=await photoSrc(id);if(!u){toast('Photo not found on this phone.',true);return}const o=document.createElement('div');o.className='zoom';o.innerHTML='<img alt="">';o.querySelector('img').src=u;o.onclick=()=>o.remove();document.body.appendChild(o)}
+// Fix a number: the photo big, the part # boxes on top (so the keyboard doesn't hide them), the lot's
+// listed part #s as one-tap picks. A fix made after sending is sent again and replaces the old number.
 async function showPic(id){
   const it=items.find(i=>i.id===id);if(!it)return;const d=(it.photo&&await photoSrc(it.photo))||await getThumb(id);
   const o=document.createElement('div');o.className='sheet';
-  o.innerHTML='<div class="upc">'+(it.upc?'UPC '+esc(it.upc):'Photo')+' · Lot '+esc(it.lot||'—')+'</div>'+(d?'<img alt="">':'<div class="msg">No picture saved for this one.</div>')+'<div class="pn"><input id="pgm" placeholder="Part #" autocapitalize="characters"><input id="pacd" class="acd" placeholder="2nd # (optional)" autocapitalize="characters"></div><div class="row"><button class="pri" id="psave">Save</button><button id="pclose">Close</button></div>';
-  if(d)o.querySelector('img').src=d;
-  o.querySelector('#pgm').value=it.part||'';o.querySelector('#pacd').value=it.alt||'';
+  const ps=(LP[it.lot]||[]).filter(p=>nk(p)!==nk(it.part));
+  o.innerHTML='<h3>Fix part # · Lot '+esc(it.lot||'—')+(it.upc?' · UPC '+esc(it.upc):'')+'</h3>'+(it.part?'<div class="msg" style="margin:0">Read as <b>'+esc(it.part)+'</b>'+(it.alt?' ('+esc(it.alt)+')':'')+'</div>':'')
+    +'<div class="pn"><input id="pgm" placeholder="Part #" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="done"><input id="pacd" class="acd" placeholder="2nd # (optional)" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>'
+    +'<div class="row"><button class="pri" id="psave">Save</button><button id="pclose">Cancel</button></div>'
+    +(ps.length?'<div class="lp" style="margin:0"><div class="h">Listed for this lot, tap to use:</div>'+ps.slice(0,24).map(p=>'<button class="chip" data-use="'+esc(p)+'">'+esc(p)+'</button>').join('')+'</div>':'')
+    +(d?'<img alt="" title="Tap to zoom">':'<div class="msg">No picture saved for this one.</div>');
+  if(d){const im=o.querySelector('img');im.src=d;if(it.photo)im.onclick=()=>zoomPhoto(it.photo)}
+  const pg=o.querySelector('#pgm'),pa=o.querySelector('#pacd');pg.value=it.part||'';pa.value=it.alt||'';
   document.body.appendChild(o);const was=paused;paused=true;
-  const close=()=>{o.remove();paused=was};
-  o.querySelector('#pclose').onclick=close;
-  o.querySelector('#psave').onclick=()=>{if(setManual(it,o.querySelector('#pgm').value,o.querySelector('#pacd').value)){delete it.capNote;save();beep(S.hit)}close();render()};
+  const close=()=>{o.remove();paused=was;render()};
+  const ok=()=>{const before=it.part||'';if(setManual(it,pg.value,pa.value)){delete it.capNote;save();beep(S.hit);if(before&&nk(before)!==nk(it.part))toast('Fixed: '+before+' → '+it.part)}close()};
+  o.querySelector('#pclose').onclick=close;o.querySelector('#psave').onclick=ok;
+  pg.addEventListener('keydown',e=>{if(e.key==='Enter')ok()});pa.addEventListener('keydown',e=>{if(e.key==='Enter')ok()});
+  o.addEventListener('click',e=>{const b=e.target.closest('[data-use]');if(b){pg.value=b.dataset.use;pa.value='';beep(S.seen)}});
 }
 // ---------- lot ----------
 function setLot(v,quiet){lot=normLot(v);renderLot.all=0;LS.set('lot',lot);if($('lot').value!==lot)$('lot').value=lot;renderLot();if(!quiet&&lot){toast('Lot '+lot+(LP[lot]?' · lists '+LP[lot].length+' part #s':'')+': new labels go here')}}
@@ -716,7 +725,7 @@ $('lotdn').onclick=()=>{const n=parseInt(lot)||0;if(n>1){setLot(String(n-1));bee
 const BCODE={GM:'GM',ACDelco:'ACD',Ford:'FORD',Motorcraft:'FORD',Mopar:'OTH'};
 // entry: upc:part:brand:alt:lot  (upc may be empty for photo / part-barcode items)
 // entry: upc:part:brand:alt:lot:box[:qty]  (box = O opened, S sealed, empty = not set; qty only when above 1)
-function payload(all){return items.filter(i=>(all||!i.sent)&&sendable(i)).map(i=>{const a=[i.upc||'',i.part||'',BCODE[i.brand]||'',i.alt&&(i.altOk||i.manual)?i.alt:'',i.lot||'',i.cond||''];if(qn(i)>1)a.push(qn(i));return a.join(':')}).join(',')}
+function payload(all){return items.filter(i=>(all||!i.sent)&&sendable(i)).map(i=>{const a=[i.upc||'',i.part||'',BCODE[i.brand]||'',i.alt&&(i.altOk||i.manual)?i.alt:'',i.lot||'',i.cond||''];if(qn(i)>1||i.was)a.push(qn(i)>1?qn(i):'');if(i.was&&nk(i.was)!==nk(i.part))a.push(i.was);return a.join(':')}).join(',')}
 function paintCond(){document.querySelectorAll('#condbar button').forEach(b=>b.classList.toggle('on',b.dataset.c===cond))}
 $('condbar').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;cond=b.dataset.c;LS.set('cond',cond);paintCond();toast(cond==='O'?'New labels: Opened':cond==='S'?'New labels: Sealed':'New labels: not set')});
 paintCond();
@@ -724,7 +733,7 @@ async function doSend(){const p=payload(false);if(!p){toast('Nothing new to send
   let ok=false;try{await navigator.clipboard.writeText('LEARN '+p);ok=true}catch(e){}
   if(!ok){try{const ta=document.createElement('textarea');ta.value='LEARN '+p;document.body.appendChild(ta);ta.select();ok=document.execCommand('copy');ta.remove()}catch(e){}}
   if(!ok){toast('Couldn\'t copy. Try again.',true);return}
-  beep(S.send);const sel=items.filter(i=>!i.sent&&sendable(i));const lots=[...new Set(sel.map(i=>i.lot).filter(Boolean))];items.forEach(i=>{if(sendable(i))i.sent=true});save();render();
+  beep(S.send);const sel=items.filter(i=>!i.sent&&sendable(i));const lots=[...new Set(sel.map(i=>i.lot).filter(Boolean))];items.forEach(i=>{if(sendable(i)){i.sent=true;delete i.was}});save();render();
   const pcs=sel.reduce((a,i)=>a+qn(i),0);$('msg').innerHTML='<b>Copied '+sel.length+(pcs>sel.length?' ('+pcs+' pieces)':'')+(lots.length?' for lot '+esc(lots.join(', ')):'')+'.</b> Now in the Iowa scanner tap <b>📥</b> (top row, next to 🖼). If it asks, long-press the box, Paste, Import.';
   toast('Copied '+sel.length+'. In the scanner tap 📥');
   setTimeout(()=>window.open(SCANNER,'_blank'),600)}

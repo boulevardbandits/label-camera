@@ -538,21 +538,42 @@ async function grabStill(){
 }
 // Rapid photos: each tap grabs a picture at once (the sharp full-res still when the camera is free,
 // otherwise the video frame) and queues it; photos are read one after another in the background.
-const photoQ=[];let stillBusy=false,qRun=false;
-function hudQ(){const n=photoQ.length+capBusy;$('cap').classList.toggle('busy',n>0);if(n)$('hud').textContent='📸 '+n+' photo'+(n>1?'s':'')+' reading · keep snapping'}
+// Rapid photos, never lost: each tap grabs a picture at once (the sharp still when the camera is free,
+// otherwise the video frame), shrinks it to a JPEG and writes it to the phone's storage BEFORE any reading.
+// The to-read list is kept in localStorage too, so if Chrome reloads the page (low memory, app switch)
+// every photo is still there and is read after the reload.
+const photoQ=LS.get('pendq',[]);let stillBusy=false,qRun=false;const saveQ=()=>LS.set('pendq',photoQ);
+function hudQ(){const n=photoQ.length+shotN;$('cap').classList.toggle('busy',n>0);if(n)$('hud').textContent='📸 '+n+' photo'+(n>1?'s':'')+' saved · reading · keep snapping'}
 function frameCopy(){const v=$('vid');const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c}
+let shotN=0;
 async function shoot(){
   if(!stream&&!window.__lcTestImg)return;
   const fl=$('flash');fl.classList.add('on');setTimeout(()=>fl.classList.remove('on'),60);beep(S.shut);navigator.vibrate&&navigator.vibrate(25);
-  const job={lot:lot||'',img:null};photoQ.push(job);hudQ();
-  if(window.__lcTestImg)job.img=window.__lcTestImg;
-  else if(!stillBusy&&imgCap){stillBusy=true;const fb=frameCopy();try{job.img=await Promise.race([imgCap.takePhoto().then(b=>createImageBitmap(b)),new Promise((_,r)=>setTimeout(()=>r('t'),2500))])}catch(e){job.img=fb}stillBusy=false}
-  else job.img=frameCopy();
-  runQ();
+  const job={lot:lot||'',ph:null,at:Date.now()};shotN++;hudQ();
+  let img=null;
+  try{
+    if(window.__lcTestImg)img=window.__lcTestImg;
+    else if(!stillBusy&&imgCap){stillBusy=true;const fb=frameCopy();
+      // decode the 12 MP still straight to 2400 px wide: a full-size bitmap per photo is what runs a phone out of memory
+      try{img=await Promise.race([imgCap.takePhoto().then(b=>createImageBitmap(b,{resizeWidth:2400,resizeQuality:'high'})),new Promise((_,r)=>setTimeout(()=>r('t'),2500))])}catch(e){img=fb}stillBusy=false}
+    else img=frameCopy();
+    job.ph=await savePhoto(img);
+  }catch(e){}
+  try{img&&img.close&&img.close()}catch(e){}
+  shotN--;
+  if(!job.ph){beep(S.need);toast('That photo didn\'t save. Snap it again.',true);hudQ();return}
+  photoQ.push(job);saveQ();hudQ();runQ();
 }
 async function runQ(){if(qRun)return;qRun=true;
-  while(photoQ.length&&photoQ[0].img){const j=photoQ.shift();await capture(j.img,j.lot)}
-  qRun=false;hudQ();if(photoQ.length&&photoQ[0].img)runQ()}
+  try{while(photoQ.length){const j=photoQ[0];let img=null;
+    const b=await getPhoto(j.ph);
+    if(b){try{img=await createImageBitmap(b)}catch(e){}}
+    if(img){try{await capture(img,j.lot,j.ph)}catch(e){}try{img.close()}catch(e){}}
+    else if(b||!idb){await new Promise(r=>setTimeout(r,1000));continue} // storage not open yet
+    photoQ.shift();saveQ()}}
+  finally{qRun=false;hudQ()}}
+// photos left from before a reload: read them now
+setTimeout(()=>{if(photoQ.length){toast(photoQ.length+' saved photo'+(photoQ.length>1?'s':'')+' from before the reload: reading now');runQ()}},800);
 // several labels in one photo: every confident part number on its own line
 function partsIn(lines,L){const m=new Map();
   for(const t of lines||[]){const r=parseText(t);const add=(v,b,w)=>{const p=fixCat(v,L),k=nk(p),e=m.get(k)||{part:p,brand:b,n:0};e.n+=inCat(p,L)?2:w;m.set(k,e)};
@@ -560,13 +581,15 @@ function partsIn(lines,L){const m=new Map();
     if(r.mc&&inCat(r.mc,L))add(r.mc,'Motorcraft',0);if(r.acd&&inCat(r.acd,L)&&!r.gm)add(r.acd,'ACDelco',0)}
   let r=[...m.values()].filter(e=>e.n>=2);if(r.some(e=>e.brand==='GM'))r=r.filter(e=>e.brand!=='ACDelco'); // GM labels carry an ACD# too
   return r}
-async function capture(img0,capLot0){
+async function capture(img0,capLot0,phId0){
   if(!img0&&!stream)return;
   capBusy++;hudQ();
   const capLot=capLot0!=null?capLot0:(lot||''),t0cap=Date.now();
   try{
     const img=img0||window.__lcTestImg||await grabStill();
-    const phP=savePhoto(img);
+    const phP=phId0?Promise.resolve(phId0):savePhoto(img);
+    // a read cut short by a reload left an empty row for this photo: drop it, this read replaces it
+    if(phId0){const old=items.filter(i=>i.photo===phId0&&!i.part&&!i.manual);if(old.length){items=items.filter(i=>!old.includes(i));old.forEach(i=>dropThumb(i.id));save()}}
     let codes=[];try{codes=await det.detect(img)}catch(e){}
     const upcs=[],parts=[];
     for(const b of codes){const c=normUpc(b.rawValue);if(c){if(!upcs.find(u=>u.c===c))upcs.push({c,b})}else{const pc=codePart(b.rawValue);if(pc)parts.push(pc)}}
@@ -588,7 +611,7 @@ async function capture(img0,capLot0){
     }else{
       // no barcode in the photo: read the whole picture
       const W=img.width,k=Math.min(1,1800/W);const pic=scaled(img,k);
-      const it=parts.length?null:newItem({upc:'',lot:capLot,src:'photo'});
+      const it=parts.length?null:newItem({upc:'',lot:capLot,src:'photo',photo:phId0||undefined});
       if(parts.length){for(const pc of parts)onPartCode(pc,'',Date.now());found=parts.length}
       else{
         putThumb(it.id,scaled(pic,Math.min(1,1000/pic.width)));render(it.id);

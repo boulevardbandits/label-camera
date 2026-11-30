@@ -47,6 +47,12 @@ button.stopb{background:#b3261e;border-color:#b3261e}
 .sent{font-size:12px;color:var(--ok)}
 .st{font-size:12px;color:var(--warn)}.st.bad{color:var(--bad)}
 .btns{display:flex;gap:6px}
+.ph{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#000;cursor:zoom-in;grid-row:span 1;flex:none}
+.item.hasph{grid-template-columns:64px minmax(0,1fr) auto}
+.zoom{position:fixed;inset:0;background:#000e;z-index:15;display:flex;align-items:center;justify-content:center;padding:10px}
+.zoom img{max-width:100%;max-height:100%;border-radius:8px}
+.exp{display:flex;gap:8px;margin-top:10px}.exp button{flex:1}
+button.armed{background:#b3261e;border-color:#b3261e}
 .condbar{display:flex;align-items:center;gap:6px;margin-top:8px}
 .condbar span{font:800 12px system-ui;letter-spacing:1px;color:var(--mute);margin-right:2px}
 .condbar button{flex:1;min-height:48px;font-size:16px;font-weight:800}
@@ -102,6 +108,8 @@ h2 span{margin-left:auto;font-size:13px;color:var(--mute)}
   <div class="msg" id="msg"></div>
   <h2>Labels read <span id="cnt"></span></h2>
   <div id="list"></div>
+  <div class="exp"><button id="expLot">Export this lot</button><button id="expAll">Export all</button></div>
+  <div class="msg">Export = .zip with an Excel sheet (photos in it), a CSV and a photos folder. Photos stay on this phone until you export or delete them.</div>
   <div class="row" style="margin-top:16px"><button id="clear">Clear sent</button></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -331,7 +339,7 @@ function newItem(o){const L=o.lot!=null?o.lot:(lot||'');const it=Object.assign({
   items.unshift(it);lastIt=it;save();return it}
 const byUpc=(u,L)=>items.find(i=>i.upc===u&&(i.lot||'')===(L==null?(lot||''):L));
 // one physical label read twice (once from text, once via its barcode): keep the barcode one
-function mergeSame(it){if(!it.upc||!it.part)return;const k=nk(it.part);const j=items.findIndex(i=>i!==it&&!i.upc&&!i.sent&&(i.lot||'')===(it.lot||'')&&nk(i.part)===k);if(j>=0){dropThumb(items[j].id);items.splice(j,1);save()}}
+function mergeSame(it){if(!it.upc||!it.part)return;const k=nk(it.part);const j=items.findIndex(i=>i!==it&&!i.upc&&!i.sent&&(i.lot||'')===(it.lot||'')&&nk(i.part)===k);if(j>=0){const o=items[j];if(!it.photo&&o.photo)it.photo=o.photo;removeItem(o);save()}}
 const sendable=i=>i.part||i.typedUpc;
 const qn=i=>Math.max(1,parseInt(i.qty)||1);
 let lastIt=null; // the part the green +1 button adds to
@@ -365,7 +373,17 @@ function pump(){
   pump();
 }
 // ---------- saved pictures (for typing the number later) ----------
-let idb=null;try{const r=indexedDB.open('lc',1);r.onupgradeneeded=()=>r.result.createObjectStore('t');r.onsuccess=()=>{idb=r.result;render()}}catch(e){}
+let idb=null;try{const r=indexedDB.open('lc',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('t'))d.createObjectStore('t');if(!d.objectStoreNames.contains('p'))d.createObjectStore('p')};r.onsuccess=()=>{idb=r.result;render()}}catch(e){}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+// ---------- saved photos: every Snap is kept (JPEG, up to 2400 px) until you delete it; rows point to it by it.photo ----------
+const phURL={};
+function idbReq(mode,fn){return new Promise(res=>{if(!idb)return res(null);try{const q=fn(idb.transaction('p',mode).objectStore('p'));q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch(e){res(null)}})}
+async function savePhoto(img){const k=Math.min(1,2400/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));const id='ph'+Date.now()+Math.floor(Math.random()*1e4);if(b){for(let i=0;i<20&&!idb;i++)await new Promise(r=>setTimeout(r,250));await idbReq('readwrite',st=>st.put(b,id))}return b?id:null}
+const getPhoto=id=>idbReq('readonly',st=>st.get(id));
+async function photoSrc(id){if(phURL[id])return phURL[id];const b=await getPhoto(id);if(!b)return null;return phURL[id]=URL.createObjectURL(b)}
+function dropPhotoIfUnused(id){if(!id||items.some(i=>i.photo===id))return;idbReq('readwrite',st=>st.delete(id));if(phURL[id]){URL.revokeObjectURL(phURL[id]);delete phURL[id]}}
+function removeItem(it){const n=items.indexOf(it);if(n<0)return;items.splice(n,1);dropThumb(it.id);delete snaps[it.id];dropPhotoIfUnused(it.photo)}
 const thumbs={};
 function putThumb(id,c){try{const d=c.toDataURL('image/jpeg',.7);thumbs[id]=d;idb&&idb.transaction('t','readwrite').objectStore('t').put(d,id)}catch(e){}}
 function dropThumb(id){delete thumbs[id];try{idb&&idb.transaction('t','readwrite').objectStore('t').delete(id)}catch(e){}}
@@ -548,6 +566,7 @@ async function capture(img0,capLot0){
   const capLot=capLot0!=null?capLot0:(lot||''),t0cap=Date.now();
   try{
     const img=img0||window.__lcTestImg||await grabStill();
+    const phP=savePhoto(img);
     let codes=[];try{codes=await det.detect(img)}catch(e){}
     const upcs=[],parts=[];
     for(const b of codes){const c=normUpc(b.rawValue);if(c){if(!upcs.find(u=>u.c===c))upcs.push({c,b})}else{const pc=codePart(b.rawValue);if(pc)parts.push(pc)}}
@@ -583,14 +602,16 @@ async function capture(img0,capLot0){
         if(!it.part&&more.length){const e=more.shift();setManual(it,e.part,'');it.manual=false;it.ok=true;it.src='photo'}
         for(const e of more){if(items.some(i=>(i.lot||'')===capLot&&i.part&&(nk(i.part)===nk(e.part)||nk(i.alt||'')===nk(e.part))))continue;const x=newItem({upc:'',lot:capLot,src:'photo',part:e.part,brand:e.brand,ok:true,altOk:true});found++;putThumb(x.id,scaled(pic,Math.min(1,1000/pic.width)))}
         if(it.part){found++;if(!it.ok){it.ok=true;it.capNote=1}
-          const dup=items.find(i=>i!==it&&(i.lot||'')===capLot&&i.part&&nk(i.part)===nk(it.part));if(dup){dropThumb(it.id);items.splice(items.indexOf(it),1);dup.seen=Date.now()}}
+          const dup=items.find(i=>i!==it&&(i.lot||'')===capLot&&i.part&&nk(i.part)===nk(it.part));if(dup){dropThumb(it.id);items.splice(items.indexOf(it),1);dup.seen=Date.now();phP.then(id=>{if(id&&!dup.photo){dup.photo=id;save();render()}})}}
         else it.gaveUp=true;
         save();render(it.id);
       }
     }
-    const got=items.filter(i=>i.at>=t0cap||upcs.find(u=>u.c===i.upc&&(i.lot||'')===capLot)).filter(i=>i.part);
+    const mine=items.filter(i=>i.at>=t0cap||upcs.find(u=>u.c===i.upc&&(i.lot||'')===capLot));
+    const phId=await phP;if(phId){for(const i of mine)if(!i.photo)i.photo=phId;save();render()}
+    const got=mine.filter(i=>i.part);
     hudQ.hold=Date.now();if(found&&got.length){beep(S.hit);$('hud').textContent='📸 ✓ '+got.slice(0,2).map(label).join(' · ')+(got.some(i=>i.capNote)?'  (check it)':'')}
-    else{beep(S.need);$('hud').textContent='📸 Couldn\'t read that photo. It\'s saved: tap 📷 in the list to type it.'}
+    else{beep(S.need);$('hud').textContent='📸 Couldn\'t read that photo. The photo is saved in the list: tap it and type the number.'}
   }catch(e){$('hud').textContent='Capture failed: '+(e.message||e)}
   capBusy--;hudQ();
 }
@@ -638,17 +659,19 @@ function render(flash){
   const un=items.filter(i=>!i.sent&&sendable(i)).length;
   $('cnt').textContent=items.length+' total · '+un+' not sent';
   $('send').textContent=un?'Send '+un+' to scanner':'Send to scanner';
-  $('list').innerHTML=items.map((i,n)=>{
+  const LIST=$('list');LIST.innerHTML=items.map((i,n)=>{
     const st=i.ok||i.manual?(i.capNote?' <span class="st">from photo, check it</span>':''):(i.gaveUp?' <span class="st bad">couldn\'t read · tap 📷</span>':(i.part?' <span class="st">checking…</span>':' <span class="st">reading…</span>'));
-    return '<div class="item'+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'"><div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list',typed:'typed'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"><span class="qty'+(qn(i)>1?' many':'')+'"><button data-qm="'+n+'">−</button><b>×'+qn(i)+'</b><button data-qp="'+n+'">+</button></span></div></div><div class="btns">'+(i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button class="cb '+(i.cond||'')+'" data-cond="'+n+'">'+(i.cond==='O'?'Opened':i.cond==='S'?'Sealed':'Box?')+'</button><button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
+    return '<div class="item'+(i.photo?' hasph':'')+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'">'+(i.photo?'<img class="ph" alt="" data-ph="'+esc(i.photo)+'">':'')+'<div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list',typed:'typed'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"><span class="qty'+(qn(i)>1?' many':'')+'"><button data-qm="'+n+'">−</button><b>×'+qn(i)+'</b><button data-qp="'+n+'">+</button></span></div></div><div class="btns">'+(i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button class="cb '+(i.cond||'')+'" data-cond="'+n+'">'+(i.cond==='O'?'Opened':i.cond==='S'?'Sealed':'Box?')+'</button><button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
+  LIST.querySelectorAll('img[data-ph]').forEach(async im=>{const u=await photoSrc(im.dataset.ph);if(u)im.src=u});
 }
 $('list').addEventListener('change',e=>{const i=e.target.closest('input');if(!i)return;const it=items[+i.dataset.n];if(!it)return;
   if(i.dataset.f==='lot'){it.lot=normLot(i.value);it.sent=false;save();render();return}
   const row=i.closest('.item');if(!setManual(it,row.querySelector('[data-f=part]').value,row.querySelector('[data-f=alt]').value))it.part='';delete it.capNote;save();render()});
 $('list').addEventListener('click',e=>{const cb=e.target.closest('[data-cond]');if(cb){const it=items[+cb.dataset.cond];if(it){it.cond=it.cond==='S'?'O':it.cond==='O'?'':'S';it.sent=false;save();render()}return}const qb=e.target.closest('[data-qm],[data-qp]');if(qb){const it=items[+(qb.dataset.qm??qb.dataset.qp)];if(!it)return;const up=qb.dataset.qp!=null;if(!up&&qn(it)<=1){toast('Tap ✕ to remove it.',true);return}bump(it,up?1:-1);render();return}
-  const pb=e.target.closest('[data-pic]');if(pb){showPic(pb.dataset.pic);return}const b=e.target.closest('[data-del]');if(!b)return;const it=items[+b.dataset.del];dropThumb(it.id);delete snaps[it.id];items.splice(+b.dataset.del,1);save();render()});
+  const pi=e.target.closest('img[data-ph]');if(pi){zoomPhoto(pi.dataset.ph);return}const pb=e.target.closest('[data-pic]');if(pb){showPic(pb.dataset.pic);return}const b=e.target.closest('[data-del]');if(!b)return;const it=items[+b.dataset.del];removeItem(it);save();render()});
+async function zoomPhoto(id){const u=await photoSrc(id);if(!u){toast('Photo not found on this phone.',true);return}const o=document.createElement('div');o.className='zoom';o.innerHTML='<img alt="">';o.querySelector('img').src=u;o.onclick=()=>o.remove();document.body.appendChild(o)}
 async function showPic(id){
-  const it=items.find(i=>i.id===id);if(!it)return;const d=await getThumb(id);
+  const it=items.find(i=>i.id===id);if(!it)return;const d=(it.photo&&await photoSrc(it.photo))||await getThumb(id);
   const o=document.createElement('div');o.className='sheet';
   o.innerHTML='<div class="upc">'+(it.upc?'UPC '+esc(it.upc):'Photo')+' · Lot '+esc(it.lot||'—')+'</div>'+(d?'<img alt="">':'<div class="msg">No picture saved for this one.</div>')+'<div class="pn"><input id="pgm" placeholder="Part #" autocapitalize="characters"><input id="pacd" class="acd" placeholder="2nd # (optional)" autocapitalize="characters"></div><div class="row"><button class="pri" id="psave">Save</button><button id="pclose">Close</button></div>';
   if(d)o.querySelector('img').src=d;
@@ -695,7 +718,45 @@ $('send').onclick=()=>{
   o.querySelector('#sno').onclick=()=>go('');o.querySelector('#sx').onclick=()=>o.remove();
 };
 $('copy').onclick=async()=>{const p=payload(true);try{await navigator.clipboard.writeText('LEARN '+p);toast('Copied. Paste it into the scanner\'s Import box.')}catch(e){toast('Copy blocked.',true)}};
-$('clear').onclick=()=>{items=items.filter(i=>!i.sent);save();render()};
+$('clear').onclick=()=>{const b=$('clear'),gone=items.filter(i=>i.sent);if(!gone.length){toast('Nothing sent yet.',true);return}const ph=gone.filter(i=>i.photo).length;
+  if(!b.dataset.armed){b.dataset.armed='1';b.classList.add('armed');b.textContent='Tap again: clears '+gone.length+' sent'+(ph?' + '+ph+' photo'+(ph>1?'s':'')+' (export first!)':'');setTimeout(()=>{delete b.dataset.armed;b.classList.remove('armed');b.textContent='Clear sent'},4000);return}
+  delete b.dataset.armed;b.classList.remove('armed');b.textContent='Clear sent';gone.forEach(removeItem);save();render()};
+// ---------- export: zip with an Excel sheet (photo in each row), a CSV and the photos ----------
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+async function exportRows(sel,name){
+  if(!sel.length){toast('Nothing to export.',true);return}
+  const bs=[$('expLot'),$('expAll')];bs.forEach(b=>b.disabled=true);const msg=$('msg');
+  try{
+    msg.textContent='Building export…';
+    if(!window.JSZip)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    if(!window.ExcelJS)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+    const zip=new JSZip(),folder=zip.folder('photos');
+    const rows=[...sel].sort((a,b)=>(parseInt(a.lot)||0)-(parseInt(b.lot)||0)||a.at-b.at);
+    const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Parts',{views:[{state:'frozen',ySplit:1}]}),TH=320;
+    ws.columns=[{header:'Lot',key:'lot',width:7},{header:'Part Number',key:'part',width:20},{header:'Qty',key:'qty',width:6},{header:'Photo',key:'photo',width:46},{header:'Brand',key:'brand',width:11},{header:'2nd #',key:'alt',width:16},{header:'UPC',key:'upc',width:15},{header:'Box',key:'box',width:9},{header:'Scanned',key:'at',width:17},{header:'Photo File',key:'file',width:34}];
+    ws.getRow(1).font={bold:true};
+    const csv=[['Lot','Part Number','Qty','Brand','2nd #','UPC','Box','Scanned','Photo File']];const named={},imgIds={};let n=0;
+    for(const r of rows){n++;msg.textContent='Adding '+n+'/'+rows.length+'…';
+      const box=r.cond==='O'?'Opened':r.cond==='S'?'Sealed':'';
+      const row=ws.addRow({lot:parseInt(r.lot)||r.lot||'',part:r.part||'',qty:qn(r),brand:r.brand||'',alt:r.alt||'',upc:r.upc||'',box,at:new Date(r.at)});
+      row.getCell('at').numFmt='m/d/yyyy h:mm';row.alignment={vertical:'middle'};row.getCell('part').font={bold:true,size:12};
+      let file='';
+      if(r.photo){const blob=await getPhoto(r.photo);
+        if(blob){if(named[r.photo])file=named[r.photo];else{const base='lot'+(r.lot||'none')+'_'+((r.part||'unknown').replace(/[^A-Z0-9-]/gi,''));let f=base+'.jpg',k=1;while(Object.values(named).includes(f))f=base+'_'+(++k)+'.jpg';named[r.photo]=file=f;folder.file(f,blob)}
+          row.getCell('file').value={text:'photos/'+file,hyperlink:'photos/'+file};
+          try{if(!imgIds[r.photo]){const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)});const bm=await createImageBitmap(blob);imgIds[r.photo]={id:wb.addImage({base64:b64,extension:'jpeg'}),w:bm.width,h:bm.height};bm.close&&bm.close()}
+            const m=imgIds[r.photo],sc=TH/Math.max(m.w,m.h);row.height=(Math.round(m.h*sc)+8)*.75;ws.addImage(m.id,{tl:{col:3.05,row:row.number-1+.03},ext:{width:Math.round(m.w*sc),height:Math.round(m.h*sc)},editAs:'oneCell'})}catch(e){}}}
+      csv.push([r.lot||'',r.part||'',qn(r),r.brand||'',r.alt||'',r.upc||'',box,new Date(r.at).toISOString(),file?'photos/'+file:''])}
+    zip.file(name+'.xlsx',await wb.xlsx.writeBuffer());
+    zip.file(name+'.csv',csv.map(rw=>rw.map(v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v).join(',')).join('\n'));
+    msg.textContent='Zipping…';const blob=await zip.generateAsync({type:'blob'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'.zip';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000);
+    msg.textContent='Saved '+name+'.zip to Downloads ('+rows.length+' rows, '+Object.keys(named).length+' photos). Unzip, then open the .xlsx.';beep(S.send)
+  }catch(e){msg.textContent='Export failed: '+(e.message||e)}
+  bs.forEach(b=>b.disabled=false)}
+const stamp=()=>new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');
+$('expLot').onclick=()=>{if(!lot){toast('Set a lot first.',true);return}exportRows(items.filter(i=>(i.lot||'')===lot),'lot'+lot+'_'+stamp())};
+$('expAll').onclick=()=>exportRows(items,'label-camera_'+stamp());
 $('pause').onclick=()=>{paused=!paused;$('pause').classList.toggle('on',paused);$('pause').textContent=paused?'Resume':'Pause';$('hud').textContent=paused?'Paused':'Point at a label'};
 $('torch').onclick=async()=>{const on=!$('torch').classList.contains('on');try{await track.applyConstraints({advanced:[{torch:on}]});$('torch').classList.toggle('on',on)}catch(e){}};
 let zmax=1,zmin=1;

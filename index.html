@@ -47,6 +47,12 @@ button.stopb{background:#b3261e;border-color:#b3261e}
 .sent{font-size:12px;color:var(--ok)}
 .st{font-size:12px;color:var(--warn)}.st.bad{color:var(--bad)}
 .btns{display:flex;gap:6px}
+.condbar{display:flex;align-items:center;gap:6px;margin-top:8px}
+.condbar span{font:800 12px system-ui;letter-spacing:1px;color:var(--mute);margin-right:2px}
+.condbar button{flex:1;min-height:48px;font-size:16px;font-weight:800}
+.condbar button.on[data-c="S"],.cb.S{background:#0a7d3c;border-color:#0a7d3c;color:#fff}
+.condbar button.on[data-c="O"],.cb.O{background:#b45f00;border-color:#b45f00;color:#fff}
+.condbar button.on[data-c=""]{background:#444;color:#fff}
 .sheet{position:fixed;inset:0;background:#0b0c0fee;z-index:9;display:flex;flex-direction:column;gap:12px;padding:16px;overflow:auto}
 .sheet img{width:100%;border-radius:10px;background:#fff}
 .sheet .pn input{font-size:24px}
@@ -89,6 +95,7 @@ h2 span{margin-left:auto;font-size:13px;color:var(--mute)}
 </div>
 <div class="wrap">
   <div class="lotbar"><label><span>LOT</span><input id="lot" inputmode="numeric" autocomplete="off" placeholder="—"></label><button id="lotdn">−1</button><button id="lotup" class="pri">Next</button></div>
+  <div class="condbar" id="condbar"><span>NEW BOXES</span><button data-c="S">Sealed</button><button data-c="O">Opened</button><button data-c="">Not set</button></div>
   <div class="typebar"><input id="typ" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="done" placeholder="Type a part # (add x3 for 3)"><button id="typadd">Add</button></div>
   <div class="lp" id="lp"></div>
   <div class="row"><button class="pri" id="send">Send to scanner</button><button id="copy">Copy list</button></div>
@@ -109,6 +116,9 @@ const LS={get(k,d){try{const v=localStorage.getItem('lc_'+k);return v==null?d:JS
 let items=LS.get('items',[]).map(i=>{if(i.part===undefined&&(i.gm||i.other||i.acd)){i.part=i.gm||i.other||i.acd;i.brand=i.gm?'GM':(i.other?'':'ACDelco');i.alt=i.gm?(i.acd||''):'';i.altOk=i.acdOk;delete i.gm;delete i.acd;delete i.other;delete i.acdOk;i.v=null}if(!i.id)i.id=i.upc||('p'+i.at);return i});
 const save=()=>LS.set('items',items);
 let lot=LS.get('lot','');
+// Opened/sealed: the mode stamps every new label; tap a label's own button to flip it. It goes to the scanner with the label.
+let cond=LS.get('cond','');
+try{const q=new URLSearchParams(location.search).get('lot');if(q){lot=String(q).toUpperCase().replace(/[^0-9A-Z]/g,'').slice(0,7);LS.set('lot',lot)}}catch(e){}
 let stream=null,track=null,det=null,paused=false,busy=false,wake=null,imgCap=null;
 let ac=null;
 function beep(seq){try{ac=ac||new AudioContext();if(ac.state==='suspended')ac.resume();for(const[f,t,d]of seq){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);const s=ac.currentTime+t;g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(.35,s+.008);g.gain.exponentialRampToValueAtTime(.0001,s+d);o.start(s);o.stop(s+d+.03)}}catch(e){}}
@@ -315,7 +325,7 @@ async function readPic(c,bw,prio,deep){
 // ---------- items ----------
 const snaps={}; // id -> {pics:[canvas],read:n,last}
 let inView='',lastHit=0;
-function newItem(o){const L=o.lot!=null?o.lot:(lot||'');const it=Object.assign({id:o.upc?o.upc+'@'+L:('p'+Date.now()+Math.floor(Math.random()*1e3)),at:Date.now(),lot:L},o);
+function newItem(o){const L=o.lot!=null?o.lot:(lot||'');const it=Object.assign({id:o.upc?o.upc+'@'+L:('p'+Date.now()+Math.floor(Math.random()*1e3)),at:Date.now(),lot:L,cond},o);
   // same UPC already identified in another lot: reuse that answer, no reading needed
   if(it.upc&&!it.part){const k=items.find(i=>i.upc===it.upc&&i.part&&(i.ok||i.manual));if(k){it.part=k.part;it.brand=k.brand;it.alt=k.alt;it.ok=true;it.altOk=true;it.known=1}}
   items.unshift(it);lastIt=it;save();return it}
@@ -630,12 +640,12 @@ function render(flash){
   $('send').textContent=un?'Send '+un+' to scanner':'Send to scanner';
   $('list').innerHTML=items.map((i,n)=>{
     const st=i.ok||i.manual?(i.capNote?' <span class="st">from photo, check it</span>':''):(i.gaveUp?' <span class="st bad">couldn\'t read · tap 📷</span>':(i.part?' <span class="st">checking…</span>':' <span class="st">reading…</span>'));
-    return '<div class="item'+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'"><div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list',typed:'typed'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"><span class="qty'+(qn(i)>1?' many':'')+'"><button data-qm="'+n+'">−</button><b>×'+qn(i)+'</b><button data-qp="'+n+'">+</button></span></div></div><div class="btns">'+(i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
+    return '<div class="item'+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'"><div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list',typed:'typed'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"><span class="qty'+(qn(i)>1?' many':'')+'"><button data-qm="'+n+'">−</button><b>×'+qn(i)+'</b><button data-qp="'+n+'">+</button></span></div></div><div class="btns">'+(i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button class="cb '+(i.cond||'')+'" data-cond="'+n+'">'+(i.cond==='O'?'Opened':i.cond==='S'?'Sealed':'Box?')+'</button><button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
 }
 $('list').addEventListener('change',e=>{const i=e.target.closest('input');if(!i)return;const it=items[+i.dataset.n];if(!it)return;
   if(i.dataset.f==='lot'){it.lot=normLot(i.value);it.sent=false;save();render();return}
   const row=i.closest('.item');if(!setManual(it,row.querySelector('[data-f=part]').value,row.querySelector('[data-f=alt]').value))it.part='';delete it.capNote;save();render()});
-$('list').addEventListener('click',e=>{const qb=e.target.closest('[data-qm],[data-qp]');if(qb){const it=items[+(qb.dataset.qm??qb.dataset.qp)];if(!it)return;const up=qb.dataset.qp!=null;if(!up&&qn(it)<=1){toast('Tap ✕ to remove it.',true);return}bump(it,up?1:-1);render();return}
+$('list').addEventListener('click',e=>{const cb=e.target.closest('[data-cond]');if(cb){const it=items[+cb.dataset.cond];if(it){it.cond=it.cond==='S'?'O':it.cond==='O'?'':'S';it.sent=false;save();render()}return}const qb=e.target.closest('[data-qm],[data-qp]');if(qb){const it=items[+(qb.dataset.qm??qb.dataset.qp)];if(!it)return;const up=qb.dataset.qp!=null;if(!up&&qn(it)<=1){toast('Tap ✕ to remove it.',true);return}bump(it,up?1:-1);render();return}
   const pb=e.target.closest('[data-pic]');if(pb){showPic(pb.dataset.pic);return}const b=e.target.closest('[data-del]');if(!b)return;const it=items[+b.dataset.del];dropThumb(it.id);delete snaps[it.id];items.splice(+b.dataset.del,1);save();render()});
 async function showPic(id){
   const it=items.find(i=>i.id===id);if(!it)return;const d=await getThumb(id);
@@ -659,8 +669,11 @@ $('lotdn').onclick=()=>{const n=parseInt(lot)||0;if(n>1){setLot(String(n-1));bee
 // ---------- send ----------
 const BCODE={GM:'GM',ACDelco:'ACD',Ford:'FORD',Motorcraft:'FORD',Mopar:'OTH'};
 // entry: upc:part:brand:alt:lot  (upc may be empty for photo / part-barcode items)
-// qty rides in field 7 (field 6 is the scanner's box note, left empty), only when above 1
-function payload(all){return items.filter(i=>(all||!i.sent)&&sendable(i)).map(i=>{const a=[i.upc||'',i.part||'',BCODE[i.brand]||'',i.alt&&(i.altOk||i.manual)?i.alt:'',i.lot||''];if(qn(i)>1)a.push('',qn(i));return a.join(':')}).join(',')}
+// entry: upc:part:brand:alt:lot:box[:qty]  (box = O opened, S sealed, empty = not set; qty only when above 1)
+function payload(all){return items.filter(i=>(all||!i.sent)&&sendable(i)).map(i=>{const a=[i.upc||'',i.part||'',BCODE[i.brand]||'',i.alt&&(i.altOk||i.manual)?i.alt:'',i.lot||'',i.cond||''];if(qn(i)>1)a.push(qn(i));return a.join(':')}).join(',')}
+function paintCond(){document.querySelectorAll('#condbar button').forEach(b=>b.classList.toggle('on',b.dataset.c===cond))}
+$('condbar').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;cond=b.dataset.c;LS.set('cond',cond);paintCond();toast(cond==='O'?'New labels: Opened':cond==='S'?'New labels: Sealed':'New labels: not set')});
+paintCond();
 async function doSend(){const p=payload(false);if(!p){toast('Nothing new to send.',true);return}
   let ok=false;try{await navigator.clipboard.writeText('LEARN '+p);ok=true}catch(e){}
   if(!ok){try{const ta=document.createElement('textarea');ta.value='LEARN '+p;document.body.appendChild(ta);ta.select();ok=document.execCommand('copy');ta.remove()}catch(e){}}

@@ -47,13 +47,19 @@ button.stopb{background:#b3261e;border-color:#b3261e}
 .sent{font-size:12px;color:var(--ok)}
 .st{font-size:12px;color:var(--warn)}.st.bad{color:var(--bad)}
 .btns{display:flex;gap:6px}
+.ph{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#000;cursor:zoom-in;grid-row:span 1;flex:none}
+.item.hasph{grid-template-columns:64px minmax(0,1fr) auto}
+.zoom{position:fixed;inset:0;background:#000e;z-index:15;display:flex;align-items:center;justify-content:center;padding:10px}
+.zoom img{max-width:100%;max-height:100%;border-radius:8px}
+.exp{display:flex;gap:8px;margin-top:10px}.exp button{flex:1}
+button.armed{background:#b3261e;border-color:#b3261e}
 .condbar{display:flex;align-items:center;gap:6px;margin-top:8px}
 .condbar span{font:800 12px system-ui;letter-spacing:1px;color:var(--mute);margin-right:2px}
 .condbar button{flex:1;min-height:48px;font-size:16px;font-weight:800}
 .condbar button.on[data-c="S"],.cb.S{background:#0a7d3c;border-color:#0a7d3c;color:#fff}
 .condbar button.on[data-c="O"],.cb.O{background:#b45f00;border-color:#b45f00;color:#fff}
 .condbar button.on[data-c=""]{background:#444;color:#fff}
-.sheet{position:fixed;inset:0;background:#0b0c0fee;z-index:9;display:flex;flex-direction:column;gap:12px;padding:16px;overflow:auto}
+.sheet{position:fixed;inset:0;background:#0b0c0f;z-index:9;display:flex;flex-direction:column;gap:12px;padding:16px;overflow:auto}
 .sheet img{width:100%;border-radius:10px;background:#fff}
 .sheet .pn input{font-size:24px}
 .sheet h3{margin:0;font-size:20px}
@@ -62,6 +68,16 @@ button.stopb{background:#b3261e;border-color:#b3261e}
 h2{font-size:16px;margin:18px 0 4px;display:flex;align-items:center;gap:8px}
 h2 span{margin-left:auto;font-size:13px;color:var(--mute)}
 .msg{color:var(--mute);font-size:14px;margin-top:8px}
+.typebar{display:flex;gap:8px;align-items:stretch;margin-bottom:10px}
+.typebar input{flex:1;min-width:0;width:0;background:#0a0a0c;border:2px solid #555b66;border-radius:12px;color:#fff;font:800 22px ui-monospace,Menlo,monospace;padding:0 12px;min-height:58px;outline:none;text-transform:uppercase}
+.typebar input:focus{border-color:var(--ok)}
+.typebar input::placeholder{text-transform:none;font:600 16px system-ui;color:var(--mute)}
+.typebar button{min-width:84px;font-size:18px;background:var(--ok);border-color:var(--ok);color:#06210f}
+.qty{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.qty button{min-width:48px;min-height:44px;font-size:22px;padding:0 8px;line-height:1}
+.qty b{font:800 20px ui-monospace,Menlo,monospace;min-width:2.4em;text-align:center}
+.qty.many b{color:var(--warn)}
+.plus1{position:absolute;left:12px;bottom:84px;width:72px;height:72px;border-radius:50%;background:var(--ok);border:4px solid #ffffff55;color:#06210f;font:900 24px system-ui;padding:0;box-shadow:0 2px 10px #0008}
 .lp{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
 .lp .h{width:100%;font-size:13px;color:var(--mute)}
 .chip{font:800 16px ui-monospace,Menlo,monospace;min-height:44px;padding:6px 10px;border-radius:10px;background:#0a0a0c;border:1px dashed #555b66;color:var(--ink)}
@@ -73,24 +89,27 @@ h2 span{margin-left:auto;font-size:13px;color:var(--mute)}
 </head><body>
 <div id="startv" class="start">
   <h1 style="margin:0;font-size:24px">Label Camera</h1>
-  <p>Type the lot number, then point at a GM, ACDelco, Ford, Motorcraft or Mopar label. It reads the part number straight off the label (no barcode needed), grabs the UPC when it can, and double-beeps when it's sure. Numbers on the lot's auction listing are recognised on the first read, and the lot's listed part #s show under the lot box: tap one to add it by hand. Still stuck? Tap the white <b>Capture</b> button for a sharp photo read in the background. Then <b>Send to scanner</b> and tap <b>📥</b> in the Iowa scanner.</p>
+  <p>Type the lot number, then tap the white <b>📸 Snap</b> button once for each label. You don't have to wait: keep snapping and the photos are read in the background, several labels in one photo included. Can't get a read? Type the part # in the box under the lot (add <b>x3</b> for three). Count more of the same part with <b>+</b> on its row or the green <b>+1</b> on the camera. Then <b>Send to scanner</b> and tap <b>📥</b> in the Iowa scanner. (<b>Auto</b> turns the old live reading back on.)</p>
   <button class="pri" id="go">Start camera</button>
   <p id="sup"></p>
 </div>
 <div id="camv" hidden>
   <div class="cam"><video id="vid" playsinline muted autoplay></video><div class="frame" id="frame"></div><div class="flash" id="flash"></div>
-    <button class="zoomb" id="zoom" hidden>2×</button><div class="top"><button id="torch" hidden>Light</button><button id="pause">Pause</button><button id="stop" class="stopb">Stop camera</button></div>
+    <button class="zoomb" id="zoom" hidden>2×</button><div class="top"><button id="torch" hidden>Light</button><button id="auto">Auto: off</button><button id="pause" hidden>Pause</button><button id="stop" class="stopb">Stop camera</button></div>
     <div class="hud" id="hud">Starting…</div>
-    <button class="cap" id="cap"><b>📸</b>Capture</button></div>
+    <button class="plus1" id="plus1" hidden>+1</button><button class="cap" id="cap"><b>📸</b>Snap</button></div>
 </div>
 <div class="wrap">
   <div class="lotbar"><label><span>LOT</span><input id="lot" inputmode="numeric" autocomplete="off" placeholder="—"></label><button id="lotdn">−1</button><button id="lotup" class="pri">Next</button></div>
   <div class="condbar" id="condbar"><span>NEW BOXES</span><button data-c="S">Sealed</button><button data-c="O">Opened</button><button data-c="">Not set</button></div>
+  <div class="typebar"><input id="typ" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="done" placeholder="Type a part # (add x3 for 3)"><button id="typadd">Add</button></div>
   <div class="lp" id="lp"></div>
   <div class="row"><button class="pri" id="send">Send to scanner</button><button id="copy">Copy list</button></div>
   <div class="msg" id="msg"></div>
   <h2>Labels read <span id="cnt"></span></h2>
   <div id="list"></div>
+  <div class="exp"><button id="expLot">Export this lot</button><button id="expAll">Export all</button></div>
+  <div class="msg">Export = .zip with an Excel sheet (photos in it), a CSV and a photos folder. Photos stay on this phone until you export or delete them.</div>
   <div class="row" style="margin-top:16px"><button id="clear">Clear sent</button></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -111,7 +130,7 @@ try{const q=new URLSearchParams(location.search).get('lot');if(q){lot=String(q).
 let stream=null,track=null,det=null,paused=false,busy=false,wake=null,imgCap=null;
 let ac=null;
 function beep(seq){try{ac=ac||new AudioContext();if(ac.state==='suspended')ac.resume();for(const[f,t,d]of seq){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);const s=ac.currentTime+t;g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(.35,s+.008);g.gain.exponentialRampToValueAtTime(.0001,s+d);o.start(s);o.stop(s+d+.03)}}catch(e){}}
-const S={hit:[[1319,0,.07],[1760,.075,.12]],seen:[[1175,0,.06]],need:[[330,0,.15],[247,.18,.2]],send:[[784,0,.08],[1047,.08,.08],[1319,.16,.14]],shut:[[2093,0,.04],[1568,.05,.05]]};
+const S={hit:[[1319,0,.07],[1760,.075,.12]],seen:[[1175,0,.06]],need:[[330,0,.15],[247,.18,.2]],send:[[784,0,.08],[1047,.08,.08],[1319,.16,.14]],shut:[[2093,0,.04],[1568,.05,.05]],down:[[880,0,.06],[660,.07,.08]]};
 let toastT;function toast(t,bad){const el=$('toast');el.textContent=t;el.className='toast on'+(bad?' bad':'');clearTimeout(toastT);toastT=setTimeout(()=>el.className='toast',2600)}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function normUpc(r){const d=String(r).replace(/\D/g,'');if(String(r).replace(/\s/g,'').length!==d.length)return null;if(d.length===12)return d;if(d.length===13&&d[0]==='0')return d.slice(1);if(d.length===11)return '0'+d;return null}
@@ -302,7 +321,7 @@ async function readPic(c,bw,prio,deep){
   const sizes=deep?[40,54,32]:[40,54];const out=[];
   for(const th of sizes){
     const texts=await Promise.all(L.map(l=>ocr(lineCanvas(c,l,k,th),'7',prio)));
-    out.push(parseText(texts.join('\n')));
+    out.push(parseText(texts.join('\n')));out.lines=(out.lines||[]).concat(texts);
   }
   if(tdp)out.push(await tdp);
   if(deep||!L.length){ // full-page pass catches anything the line finder missed
@@ -317,11 +336,14 @@ let inView='',lastHit=0;
 function newItem(o){const L=o.lot!=null?o.lot:(lot||'');const it=Object.assign({id:o.upc?o.upc+'@'+L:('p'+Date.now()+Math.floor(Math.random()*1e3)),at:Date.now(),lot:L,cond},o);
   // same UPC already identified in another lot: reuse that answer, no reading needed
   if(it.upc&&!it.part){const k=items.find(i=>i.upc===it.upc&&i.part&&(i.ok||i.manual));if(k){it.part=k.part;it.brand=k.brand;it.alt=k.alt;it.ok=true;it.altOk=true;it.known=1}}
-  items.unshift(it);save();return it}
+  items.unshift(it);lastIt=it;save();return it}
 const byUpc=(u,L)=>items.find(i=>i.upc===u&&(i.lot||'')===(L==null?(lot||''):L));
 // one physical label read twice (once from text, once via its barcode): keep the barcode one
-function mergeSame(it){if(!it.upc||!it.part)return;const k=nk(it.part);const j=items.findIndex(i=>i!==it&&!i.upc&&!i.sent&&(i.lot||'')===(it.lot||'')&&nk(i.part)===k);if(j>=0){dropThumb(items[j].id);items.splice(j,1);save()}}
-function label(it){return(it.brand?it.brand+' ':'')+it.part+(it.alt?'  ('+it.alt+')':'')}
+function mergeSame(it){if(!it.upc||!it.part)return;const k=nk(it.part);const j=items.findIndex(i=>i!==it&&!i.upc&&!i.sent&&(i.lot||'')===(it.lot||'')&&nk(i.part)===k);if(j>=0){const o=items[j];if(!it.photo&&o.photo)it.photo=o.photo;removeItem(o);save()}}
+const sendable=i=>i.part||i.typedUpc;
+const qn=i=>Math.max(1,parseInt(i.qty)||1);
+let lastIt=null; // the part the green +1 button adds to
+function label(it){return(it.brand?it.brand+' ':'')+(it.part||('UPC '+it.upc))+(it.alt?'  ('+it.alt+')':'')+(qn(it)>1?' ×'+qn(it):'')}
 function vote(it,got,w){
   it.v=it.v||{};let any=false;
   for(const f of FIELDS)if(got[f]){any=true;const val=f==='mopar'||f==='mc'?got[f]:fixCat(got[f],it.lot);const o=it.v[f]=it.v[f]||{};o[val]=(o[val]||0)+(w||1)}
@@ -351,7 +373,17 @@ function pump(){
   pump();
 }
 // ---------- saved pictures (for typing the number later) ----------
-let idb=null;try{const r=indexedDB.open('lc',1);r.onupgradeneeded=()=>r.result.createObjectStore('t');r.onsuccess=()=>{idb=r.result;render()}}catch(e){}
+let idb=null;try{const r=indexedDB.open('lc',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('t'))d.createObjectStore('t');if(!d.objectStoreNames.contains('p'))d.createObjectStore('p')};r.onsuccess=()=>{idb=r.result;render()}}catch(e){}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+// ---------- saved photos: every Snap is kept (JPEG, up to 2400 px) until you delete it; rows point to it by it.photo ----------
+const phURL={};
+function idbReq(mode,fn){return new Promise(res=>{if(!idb)return res(null);try{const q=fn(idb.transaction('p',mode).objectStore('p'));q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch(e){res(null)}})}
+async function savePhoto(img){const k=Math.min(1,2400/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));const id='ph'+Date.now()+Math.floor(Math.random()*1e4);if(b){for(let i=0;i<20&&!idb;i++)await new Promise(r=>setTimeout(r,250));await idbReq('readwrite',st=>st.put(b,id))}return b?id:null}
+const getPhoto=id=>idbReq('readonly',st=>st.get(id));
+async function photoSrc(id){if(phURL[id])return phURL[id];const b=await getPhoto(id);if(!b)return null;return phURL[id]=URL.createObjectURL(b)}
+function dropPhotoIfUnused(id){if(!id||items.some(i=>i.photo===id))return;idbReq('readwrite',st=>st.delete(id));if(phURL[id]){URL.revokeObjectURL(phURL[id]);delete phURL[id]}}
+function removeItem(it){const n=items.indexOf(it);if(n<0)return;items.splice(n,1);dropThumb(it.id);delete snaps[it.id];dropPhotoIfUnused(it.photo)}
 const thumbs={};
 function putThumb(id,c){try{const d=c.toDataURL('image/jpeg',.7);thumbs[id]=d;idb&&idb.transaction('t','readwrite').objectStore('t').put(d,id)}catch(e){}}
 function dropThumb(id){delete thumbs[id];try{idb&&idb.transaction('t','readwrite').objectStore('t').delete(id)}catch(e){}}
@@ -425,7 +457,7 @@ async function readFrame(src,r){
   if(dl.length)(await Promise.all(dl.map(i=>ocr(cv[i],'7d',1)))).forEach((t,n)=>texts.push(t));
   const got=parseText(texts.join('\n'));
   if(tdp){const g2=await tdp;for(const f of FIELDS)if(!got[f]&&g2[f]){got[f]=g2[f];if(f==='gm')got.gmL=g2.gmL;if(f==='acd')got.acdL=g2.acdL}}
-  got.pic=fullC;return got;
+  got.pic=fullC;got.lines=texts;return got;
 }
 function frameVote(got){
   const now=Date.now();if(now-fr.t>2500){fr.v={};fr.n=0}
@@ -463,7 +495,8 @@ async function textTick(){
 let loopId=0;
 async function tick(id){
   if(!stream||id!==loopId)return;
-  if(!paused&&det&&!busy){
+  if(!auto){if(!capBusy&&!photoQ.length&&Date.now()-(hudQ.hold||0)>4000)$('hud').textContent=ready?'Tap 📸 Snap for each label. Snap the next one right away.':'Loading text reader (first time only)…';$('frame').classList.remove('hit')}
+  else if(!paused&&det&&!busy){
     busy=true;
     try{
       const codes=await detectFrame();
@@ -503,13 +536,60 @@ async function grabStill(){
   if(imgCap){try{const blob=await Promise.race([imgCap.takePhoto(),new Promise((_,r)=>setTimeout(()=>r('t'),4000))]);return await createImageBitmap(blob)}catch(e){}}
   const v=$('vid');const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c;
 }
-async function capture(){
-  if(!stream)return;
+// Rapid photos: each tap grabs a picture at once (the sharp full-res still when the camera is free,
+// otherwise the video frame) and queues it; photos are read one after another in the background.
+// Rapid photos, never lost: each tap grabs a picture at once (the sharp still when the camera is free,
+// otherwise the video frame), shrinks it to a JPEG and writes it to the phone's storage BEFORE any reading.
+// The to-read list is kept in localStorage too, so if Chrome reloads the page (low memory, app switch)
+// every photo is still there and is read after the reload.
+const photoQ=LS.get('pendq',[]);let stillBusy=false,qRun=false;const saveQ=()=>LS.set('pendq',photoQ);
+function hudQ(){const n=photoQ.length+shotN;$('cap').classList.toggle('busy',n>0);if(n)$('hud').textContent='📸 '+n+' photo'+(n>1?'s':'')+' saved · reading · keep snapping'}
+function frameCopy(){const v=$('vid');const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c}
+let shotN=0;
+async function shoot(){
+  if(!stream&&!window.__lcTestImg)return;
   const fl=$('flash');fl.classList.add('on');setTimeout(()=>fl.classList.remove('on'),60);beep(S.shut);navigator.vibrate&&navigator.vibrate(25);
-  capBusy++;$('cap').classList.add('busy');$('hud').textContent='📸 Photo taken · keep scanning, reading it now…';
-  const capLot=lot||'',t0cap=Date.now();
+  const job={lot:lot||'',ph:null,at:Date.now()};shotN++;hudQ();
+  let img=null;
   try{
-    const img=window.__lcTestImg||await grabStill();
+    if(window.__lcTestImg)img=window.__lcTestImg;
+    else if(!stillBusy&&imgCap){stillBusy=true;const fb=frameCopy();
+      // decode the 12 MP still straight to 2400 px wide: a full-size bitmap per photo is what runs a phone out of memory
+      try{img=await Promise.race([imgCap.takePhoto().then(b=>createImageBitmap(b,{resizeWidth:2400,resizeQuality:'high'})),new Promise((_,r)=>setTimeout(()=>r('t'),2500))])}catch(e){img=fb}stillBusy=false}
+    else img=frameCopy();
+    job.ph=await savePhoto(img);
+  }catch(e){}
+  try{img&&img.close&&img.close()}catch(e){}
+  shotN--;
+  if(!job.ph){beep(S.need);toast('That photo didn\'t save. Snap it again.',true);hudQ();return}
+  photoQ.push(job);saveQ();hudQ();runQ();
+}
+async function runQ(){if(qRun)return;qRun=true;
+  try{while(photoQ.length){const j=photoQ[0];let img=null;
+    const b=await getPhoto(j.ph);
+    if(b){try{img=await createImageBitmap(b)}catch(e){}}
+    if(img){try{await capture(img,j.lot,j.ph)}catch(e){}try{img.close()}catch(e){}}
+    else if(b||!idb){await new Promise(r=>setTimeout(r,1000));continue} // storage not open yet
+    photoQ.shift();saveQ()}}
+  finally{qRun=false;hudQ()}}
+// photos left from before a reload: read them now
+setTimeout(()=>{if(photoQ.length){toast(photoQ.length+' saved photo'+(photoQ.length>1?'s':'')+' from before the reload: reading now');runQ()}},800);
+// several labels in one photo: every confident part number on its own line
+function partsIn(lines,L){const m=new Map();
+  for(const t of lines||[]){const r=parseText(t);const add=(v,b,w)=>{const p=fixCat(v,L),k=nk(p),e=m.get(k)||{part:p,brand:b,n:0};e.n+=inCat(p,L)?2:w;m.set(k,e)};
+    if(r.gm)add(r.gm,'GM',r.gmL?1:0);if(r.ford)add(r.ford,'Ford',1);if(r.mopar)add(r.mopar,'Mopar',1);
+    if(r.mc&&inCat(r.mc,L))add(r.mc,'Motorcraft',0);if(r.acd&&inCat(r.acd,L)&&!r.gm)add(r.acd,'ACDelco',0)}
+  let r=[...m.values()].filter(e=>e.n>=2);if(r.some(e=>e.brand==='GM'))r=r.filter(e=>e.brand!=='ACDelco'); // GM labels carry an ACD# too
+  return r}
+async function capture(img0,capLot0,phId0){
+  if(!img0&&!stream)return;
+  capBusy++;hudQ();
+  const capLot=capLot0!=null?capLot0:(lot||''),t0cap=Date.now();
+  try{
+    const img=img0||window.__lcTestImg||await grabStill();
+    const phP=phId0?Promise.resolve(phId0):savePhoto(img);
+    // a read cut short by a reload left an empty row for this photo: drop it, this read replaces it
+    if(phId0){const old=items.filter(i=>i.photo===phId0&&!i.part&&!i.manual);if(old.length){items=items.filter(i=>!old.includes(i));old.forEach(i=>dropThumb(i.id));save()}}
     let codes=[];try{codes=await det.detect(img)}catch(e){}
     const upcs=[],parts=[];
     for(const b of codes){const c=normUpc(b.rawValue);if(c){if(!upcs.find(u=>u.c===c))upcs.push({c,b})}else{const pc=codePart(b.rawValue);if(pc)parts.push(pc)}}
@@ -531,69 +611,107 @@ async function capture(){
     }else{
       // no barcode in the photo: read the whole picture
       const W=img.width,k=Math.min(1,1800/W);const pic=scaled(img,k);
-      const it=parts.length?null:newItem({upc:'',lot:capLot,src:'photo'});
+      const it=parts.length?null:newItem({upc:'',lot:capLot,src:'photo',photo:phId0||undefined});
       if(parts.length){for(const pc of parts)onPartCode(pc,'',Date.now());found=parts.length}
       else{
         putThumb(it.id,scaled(pic,Math.min(1,1000/pic.width)));render(it.id);
-        let rs=await readPic(pic,pic.width/9,3,true);rs.push(await readFrame(pic));
+        let rs=await readPic(pic,pic.width/9,3,true);const rf=await readFrame(pic);rs.push(rf);let lines=(rs.lines||[]).concat(rf.lines||[]);
         // nothing? the label may be sideways: try it turned both ways
-        for(const dir of [1,-1]){if(rs.some(r=>Object.keys(r).length))break;rs=await readPic(rot90(pic,dir),pic.width/9,3,true)}
+        for(const dir of [1,-1]){if(rs.some(r=>Object.keys(r).filter(k=>k!=='lines'&&k!=='pic').length))break;rs=await readPic(rot90(pic,dir),pic.width/9,3,true);lines=rs.lines||[]}
         for(const r of rs)vote(it,r);
+        // other labels in the same photo each get their own row
+        const all=partsIn(lines,capLot);if(all.length>1&&!it.manual){it.alt='';it.altOk=false} // several labels: can't tell whose 2nd # it was
+        const more=all.filter(e=>!(it.part&&(nk(e.part)===nk(it.part)||nk(e.part)===nk(it.alt||''))));
+        if(!it.part&&more.length){const e=more.shift();setManual(it,e.part,'');it.manual=false;it.ok=true;it.src='photo'}
+        for(const e of more){if(items.some(i=>(i.lot||'')===capLot&&i.part&&(nk(i.part)===nk(e.part)||nk(i.alt||'')===nk(e.part))))continue;const x=newItem({upc:'',lot:capLot,src:'photo',part:e.part,brand:e.brand,ok:true,altOk:true});found++;putThumb(x.id,scaled(pic,Math.min(1,1000/pic.width)))}
         if(it.part){found++;if(!it.ok){it.ok=true;it.capNote=1}
-          const dup=items.find(i=>i!==it&&(i.lot||'')===capLot&&i.part&&nk(i.part)===nk(it.part));if(dup){dropThumb(it.id);items.splice(items.indexOf(it),1);dup.seen=Date.now()}}
+          const dup=items.find(i=>i!==it&&(i.lot||'')===capLot&&i.part&&nk(i.part)===nk(it.part));if(dup){dropThumb(it.id);items.splice(items.indexOf(it),1);dup.seen=Date.now();phP.then(id=>{if(id&&!dup.photo){dup.photo=id;save();render()}})}}
         else it.gaveUp=true;
         save();render(it.id);
       }
     }
-    const got=items.filter(i=>i.at>=t0cap||upcs.find(u=>u.c===i.upc&&(i.lot||'')===capLot)).filter(i=>i.part);
-    if(found&&got.length){beep(S.hit);$('hud').textContent='📸 ✓ '+got.slice(0,2).map(label).join(' · ')+(got.some(i=>i.capNote)?'  (check it)':'')}
-    else{beep(S.need);$('hud').textContent='📸 Couldn\'t read that photo. It\'s saved: tap 📷 in the list to type it.'}
+    const mine=items.filter(i=>i.at>=t0cap||upcs.find(u=>u.c===i.upc&&(i.lot||'')===capLot));
+    const phId=await phP;if(phId){for(const i of mine)if(!i.photo)i.photo=phId;save();render()}
+    const got=mine.filter(i=>i.part);
+    hudQ.hold=Date.now();if(found&&got.length){beep(S.hit);$('hud').textContent='📸 ✓ '+got.slice(0,2).map(label).join(' · ')+(got.some(i=>i.capNote)?'  (check it)':'')}
+    else{beep(S.need);$('hud').textContent='📸 Couldn\'t read that photo. The photo is saved in the list: tap it and type the number.'}
   }catch(e){$('hud').textContent='Capture failed: '+(e.message||e)}
-  capBusy--;if(!capBusy)$('cap').classList.remove('busy');
+  capBusy--;hudQ();
 }
 function snapLoose(img,b){const bw=Math.max(95,b.boundingBox.width);const bb={x:b.boundingBox.x,y:b.boundingBox.y,width:bw};return snap(img,{boundingBox:bb,cornerPoints:null},Math.max(320,bw))}
-$('cap').onclick=capture;
+$('cap').onclick=shoot;
 // ---------- UI ----------
 function guessBrand(p){p=(p||'').toUpperCase();if(/^\d{8}$/.test(p))return 'GM';if(/^\d{8}A[A-Z]$/.test(p))return 'Mopar';if(FORD_RE.test(p.replace(/-/g,' ')))return 'Ford';if(ACD_RE.test(p))return 'ACDelco';if(/^[A-Z]{2,4}-\d/.test(p))return 'Motorcraft';return ''}
-function setManual(it,part,alt){part=(part||'').trim().toUpperCase();alt=(alt||'').trim().toUpperCase();if(!part&&!alt)return false;it.manual=true;it.part=part||alt;it.alt=part?alt:'';it.altOk=true;it.ok=true;it.brand=guessBrand(it.part);delete it.gaveUp;it.sent=false;save();dropThumb(it.id);delete snaps[it.id];return true}
+function setManual(it,part,alt){part=(part||'').trim().toUpperCase();alt=(alt||'').trim().toUpperCase();if(!part&&!alt)return false;if(it.sent&&it.part&&nk(it.part)!==nk(part||alt)&&!it.was)it.was=it.part;it.manual=true;it.part=part||alt;it.alt=part?alt:'';it.altOk=true;it.ok=true;it.brand=guessBrand(it.part);delete it.gaveUp;it.sent=false;save();dropThumb(it.id);delete snaps[it.id];return true}
 // the lot's listed part numbers: ✓ once read; tap one to fill it in by hand
 function renderLot(){
   const ps=LP[lot]||[],el=$('lp');if(!ps.length){el.innerHTML='';return}
   const got=new Set(items.filter(i=>(i.lot||'')===lot&&i.part).map(i=>nk(i.part)));
   const n=ps.filter(p=>got.has(nk(p))).length;
   const todo=ps.filter(p=>!got.has(nk(p))),show=renderLot.all||todo.length<=9?todo:todo.slice(0,8);
-  el.innerHTML='<div class="h">Lot '+esc(lot)+' lists '+ps.length+' part'+(ps.length>1?'s':'')+(n?' · '+n+' found':'')+'. Tap one to add it by hand.</div>'+show.map(p=>'<button class="chip" data-chip="'+esc(p)+'">'+esc(p)+'</button>').join('')+(show.length<todo.length?'<button class="chip" data-more="1">+'+(todo.length-show.length)+' more</button>':'')+ps.filter(p=>got.has(nk(p))).map(p=>'<button class="chip got" data-chip="'+esc(p)+'">✓ '+esc(p)+'</button>').join('');
+  el.innerHTML='<div class="h">Lot '+esc(lot)+' lists '+ps.length+' part'+(ps.length>1?'s':'')+(n?' · '+n+' found':'')+'. Tap one to add it by hand; tap a ✓ one to count one more.</div>'+show.map(p=>'<button class="chip" data-chip="'+esc(p)+'">'+esc(p)+'</button>').join('')+(show.length<todo.length?'<button class="chip" data-more="1">+'+(todo.length-show.length)+' more</button>':'')+ps.filter(p=>got.has(nk(p))).map(p=>'<button class="chip got" data-chip="'+esc(p)+'">✓ '+esc(p)+'</button>').join('');
 }
 $('lp').addEventListener('click',e=>{if(e.target.closest('[data-more]')){renderLot.all=1;renderLot();return}const b=e.target.closest('[data-chip]');if(!b)return;const p=b.dataset.chip,L=lot||'';
-  if(items.some(i=>(i.lot||'')===L&&i.part&&nk(i.part)===nk(p))){toast('Already have '+p+' in lot '+L);return}
+  const had=items.find(i=>(i.lot||'')===L&&i.part&&nk(i.part)===nk(p));if(had){bump(had,1);render();return}
   // the newest unread label in this lot (from the last 2 minutes) gets it; otherwise a new entry
   const it=items.find(i=>(i.lot||'')===L&&!i.part&&Date.now()-i.at<120000);
   if(it)setManual(it,p,'');else{const n=newItem({upc:'',src:'list'});setManual(n,p,'')}
   beep(S.hit);toast('Added '+p+(it&&it.upc?' to UPC '+it.upc:''));render()});
+function bump(it,d){it.qty=Math.max(1,qn(it)+d);it.sent=false;lastIt=it;save();beep(d>0?S.seen:S.down);navigator.vibrate&&navigator.vibrate(15);toast((it.lot?'Lot '+it.lot+': ':'')+(it.part||'UPC '+it.upc)+' ×'+qn(it))}
+function plusTarget(){return lastIt&&items.includes(lastIt)&&(lastIt.lot||'')===(lot||'')?lastIt:items.find(i=>(i.lot||'')===(lot||'')&&sendable(i))}
+$('plus1').onclick=()=>{const it=plusTarget();if(!it){toast('Nothing in this lot yet.',true);return}bump(it,1);render()};
+// typing a part # (or a UPC) by hand; "84621038 x3" or "3x 84621038" adds three
+function addTyped(){
+  let raw=$('typ').value.trim().toUpperCase().replace(/[×*]/g,'X');if(!raw)return;let q=1,m;
+  if((m=raw.match(/^(.+?)\s*X\s*(\d{1,3})$/))){raw=m[1].trim();q=parseInt(m[2])||1}else if((m=raw.match(/^(\d{1,3})\s*X\s+(.+)$/))){raw=m[2].trim();q=parseInt(m[1])||1}q=Math.max(1,q);
+  const L=lot||'';const u=/^\d{11,13}$/.test(raw.replace(/\s/g,''))?normUpc(raw):null;
+  let it;
+  if(u){it=byUpc(u,L);if(it){bump(it,q);it.typedUpc=true}else{it=newItem({upc:u,src:'typed',typedUpc:true,qty:q});if(it.part)it.manual=true;beep(S.hit);toast('Added UPC '+u+(it.part?' → '+it.part:'')+(q>1?' ×'+q:''))}}
+  else{let p=raw.replace(/\s+/g,' ');const f=p.match(FORD_RE);if(f&&f[0].length>=p.length-2)p=f[1]+'-'+f[2]+'-'+f[3];else p=p.replace(/ /g,'');const c=CAT.get(nk(p));if(c)p=c.p;
+    it=items.find(i=>(i.lot||'')===L&&i.part&&nk(i.part)===nk(p));
+    if(it)bump(it,q);else{it=newItem({upc:'',src:'typed',qty:q});setManual(it,p,'');beep(S.hit);toast('Added '+p+(q>1?' ×'+q:'')+(L?' to lot '+L:''))}}
+  lastIt=it;$('typ').value='';render(it.id)}
+$('typadd').onclick=()=>{addTyped();$('typ').focus()};
+$('typ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTyped()}});
+let auto=LS.get('auto',false);
+function setAuto(v){auto=v;LS.set('auto',v);$('auto').textContent=v?'Auto: on':'Auto: off';$('auto').classList.toggle('on',v);$('pause').hidden=!v;inView=''}
+$('auto').onclick=()=>{setAuto(!auto);beep(S.seen);toast(auto?'Auto reading on: labels are read live.':'Auto off: tap 📸 Snap for each label.')};
 function render(flash){
-  renderLot();
+  renderLot();$('plus1').hidden=!plusTarget();
   const ae=document.activeElement;if(ae&&ae.closest&&ae.closest('#list')&&ae.tagName==='INPUT'){clearTimeout(render.t);render.t=setTimeout(()=>render(flash),800);return}
-  const un=items.filter(i=>!i.sent&&i.part).length;
+  const un=items.filter(i=>!i.sent&&sendable(i)).length;
   $('cnt').textContent=items.length+' total · '+un+' not sent';
   $('send').textContent=un?'Send '+un+' to scanner':'Send to scanner';
-  $('list').innerHTML=items.map((i,n)=>{
+  const LIST=$('list');LIST.innerHTML=items.map((i,n)=>{
     const st=i.ok||i.manual?(i.capNote?' <span class="st">from photo, check it</span>':''):(i.gaveUp?' <span class="st bad">couldn\'t read · tap 📷</span>':(i.part?' <span class="st">checking…</span>':' <span class="st">reading…</span>'));
-    return '<div class="item'+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'"><div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"></div></div><div class="btns">'+(i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button class="cb '+(i.cond||'')+'" data-cond="'+n+'">'+(i.cond==='O'?'Opened':i.cond==='S'?'Sealed':'Box?')+'</button><button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
+    return '<div class="item'+(i.photo?' hasph':'')+(i.id===flash?' new':'')+((!i.part||(!i.ok&&!i.manual))?' need':'')+'">'+(i.photo?'<img class="ph" alt="" data-ph="'+esc(i.photo)+'" data-id="'+esc(i.id)+'">':'')+'<div><div class="upc"><span class="lotc">Lot<input data-n="'+n+'" data-f="lot" inputmode="numeric" value="'+esc(i.lot||'')+'"></span> '+(i.upc?'UPC '+esc(i.upc):({photo:'photo',text:'read off label',list:'picked from list',typed:'typed'}[i.src]||'barcode'))+(i.brand?' · <b>'+esc(i.brand)+'</b>':'')+(i.part&&inCat(i.part,i.lot)===2?' <span class="lst">✓ on lot list</span>':'')+(i.sent?' <span class="sent">✓ sent</span>':'')+st+'</div><div class="pn"><input data-n="'+n+'" data-f="part" value="'+esc(i.part||'')+'" placeholder="Part #" autocapitalize="characters"><input class="acd" data-n="'+n+'" data-f="alt" value="'+esc(i.alt||'')+'" placeholder="2nd # (ACD / Motorcraft)" autocapitalize="characters"><span class="qty'+(qn(i)>1?' many':'')+'"><button data-qm="'+n+'">−</button><b>×'+qn(i)+'</b><button data-qp="'+n+'">+</button></span></div></div><div class="btns">'+(i.photo?'<button data-pic="'+esc(i.id)+'">✏️</button>':i.ok&&!i.capNote||i.manual?'':'<button data-pic="'+esc(i.id)+'">📷</button>')+'<button class="cb '+(i.cond||'')+'" data-cond="'+n+'">'+(i.cond==='O'?'Opened':i.cond==='S'?'Sealed':'Box?')+'</button><button data-del="'+n+'">✕</button></div></div>'}).join('')||'<div class="msg">Nothing yet. Type the lot, start the camera and point it at a label.</div>';
+  LIST.querySelectorAll('img[data-ph]').forEach(async im=>{const u=await photoSrc(im.dataset.ph);if(u)im.src=u});
 }
 $('list').addEventListener('change',e=>{const i=e.target.closest('input');if(!i)return;const it=items[+i.dataset.n];if(!it)return;
   if(i.dataset.f==='lot'){it.lot=normLot(i.value);it.sent=false;save();render();return}
   const row=i.closest('.item');if(!setManual(it,row.querySelector('[data-f=part]').value,row.querySelector('[data-f=alt]').value))it.part='';delete it.capNote;save();render()});
-$('list').addEventListener('click',e=>{const cb=e.target.closest('[data-cond]');if(cb){const it=items[+cb.dataset.cond];if(it){it.cond=it.cond==='S'?'O':it.cond==='O'?'':'S';it.sent=false;save();render()}return}const pb=e.target.closest('[data-pic]');if(pb){showPic(pb.dataset.pic);return}const b=e.target.closest('[data-del]');if(!b)return;const it=items[+b.dataset.del];dropThumb(it.id);delete snaps[it.id];items.splice(+b.dataset.del,1);save();render()});
+$('list').addEventListener('click',e=>{const cb=e.target.closest('[data-cond]');if(cb){const it=items[+cb.dataset.cond];if(it){it.cond=it.cond==='S'?'O':it.cond==='O'?'':'S';it.sent=false;save();render()}return}const qb=e.target.closest('[data-qm],[data-qp]');if(qb){const it=items[+(qb.dataset.qm??qb.dataset.qp)];if(!it)return;const up=qb.dataset.qp!=null;if(!up&&qn(it)<=1){toast('Tap ✕ to remove it.',true);return}bump(it,up?1:-1);render();return}
+  const pi=e.target.closest('img[data-id]');if(pi){showPic(pi.dataset.id);return}const pb=e.target.closest('[data-pic]');if(pb){showPic(pb.dataset.pic);return}const b=e.target.closest('[data-del]');if(!b)return;const it=items[+b.dataset.del];removeItem(it);save();render()});
+async function zoomPhoto(id){const u=await photoSrc(id);if(!u){toast('Photo not found on this phone.',true);return}const o=document.createElement('div');o.className='zoom';o.innerHTML='<img alt="">';o.querySelector('img').src=u;o.onclick=()=>o.remove();document.body.appendChild(o)}
+// Fix a number: the photo big, the part # boxes on top (so the keyboard doesn't hide them), the lot's
+// listed part #s as one-tap picks. A fix made after sending is sent again and replaces the old number.
 async function showPic(id){
-  const it=items.find(i=>i.id===id);if(!it)return;const d=await getThumb(id);
+  const it=items.find(i=>i.id===id);if(!it)return;const d=(it.photo&&await photoSrc(it.photo))||await getThumb(id);
   const o=document.createElement('div');o.className='sheet';
-  o.innerHTML='<div class="upc">'+(it.upc?'UPC '+esc(it.upc):'Photo')+' · Lot '+esc(it.lot||'—')+'</div>'+(d?'<img alt="">':'<div class="msg">No picture saved for this one.</div>')+'<div class="pn"><input id="pgm" placeholder="Part #" autocapitalize="characters"><input id="pacd" class="acd" placeholder="2nd # (optional)" autocapitalize="characters"></div><div class="row"><button class="pri" id="psave">Save</button><button id="pclose">Close</button></div>';
-  if(d)o.querySelector('img').src=d;
-  o.querySelector('#pgm').value=it.part||'';o.querySelector('#pacd').value=it.alt||'';
+  const ps=(LP[it.lot]||[]).filter(p=>nk(p)!==nk(it.part));
+  o.innerHTML='<h3>Fix part # · Lot '+esc(it.lot||'—')+(it.upc?' · UPC '+esc(it.upc):'')+'</h3>'+(it.part?'<div class="msg" style="margin:0">Read as <b>'+esc(it.part)+'</b>'+(it.alt?' ('+esc(it.alt)+')':'')+'</div>':'')
+    +'<div class="pn"><input id="pgm" placeholder="Part #" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="done"><input id="pacd" class="acd" placeholder="2nd # (optional)" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>'
+    +'<div class="row"><button class="pri" id="psave">Save</button><button id="pclose">Cancel</button></div>'
+    +(ps.length?'<div class="lp" style="margin:0"><div class="h">Listed for this lot, tap to use:</div>'+ps.slice(0,24).map(p=>'<button class="chip" data-use="'+esc(p)+'">'+esc(p)+'</button>').join('')+'</div>':'')
+    +(d?'<img alt="" title="Tap to zoom">':'<div class="msg">No picture saved for this one.</div>');
+  if(d){const im=o.querySelector('img');im.src=d;if(it.photo)im.onclick=()=>zoomPhoto(it.photo)}
+  const pg=o.querySelector('#pgm'),pa=o.querySelector('#pacd');pg.value=it.part||'';pa.value=it.alt||'';
   document.body.appendChild(o);const was=paused;paused=true;
-  const close=()=>{o.remove();paused=was};
-  o.querySelector('#pclose').onclick=close;
-  o.querySelector('#psave').onclick=()=>{if(setManual(it,o.querySelector('#pgm').value,o.querySelector('#pacd').value)){delete it.capNote;save();beep(S.hit)}close();render()};
+  const close=()=>{o.remove();paused=was;render()};
+  const ok=()=>{const before=it.part||'';if(setManual(it,pg.value,pa.value)){delete it.capNote;save();beep(S.hit);if(before&&nk(before)!==nk(it.part))toast('Fixed: '+before+' → '+it.part)}close()};
+  o.querySelector('#pclose').onclick=close;o.querySelector('#psave').onclick=ok;
+  pg.addEventListener('keydown',e=>{if(e.key==='Enter')ok()});pa.addEventListener('keydown',e=>{if(e.key==='Enter')ok()});
+  o.addEventListener('click',e=>{const b=e.target.closest('[data-use]');if(b){pg.value=b.dataset.use;pa.value='';beep(S.seen)}});
 }
 // ---------- lot ----------
 function setLot(v,quiet){lot=normLot(v);renderLot.all=0;LS.set('lot',lot);if($('lot').value!==lot)$('lot').value=lot;renderLot();if(!quiet&&lot){toast('Lot '+lot+(LP[lot]?' · lists '+LP[lot].length+' part #s':'')+': new labels go here')}}
@@ -606,8 +724,8 @@ $('lotdn').onclick=()=>{const n=parseInt(lot)||0;if(n>1){setLot(String(n-1));bee
 // ---------- send ----------
 const BCODE={GM:'GM',ACDelco:'ACD',Ford:'FORD',Motorcraft:'FORD',Mopar:'OTH'};
 // entry: upc:part:brand:alt:lot  (upc may be empty for photo / part-barcode items)
-// entry: upc:part:brand:alt:lot:box  (box = O opened, S sealed, empty = not set)
-function payload(all){return items.filter(i=>(all||!i.sent)&&i.part).map(i=>[i.upc||'',i.part,BCODE[i.brand]||'',i.alt&&(i.altOk||i.manual)?i.alt:'',i.lot||'',i.cond||''].join(':')).join(',')}
+// entry: upc:part:brand:alt:lot:box[:qty]  (box = O opened, S sealed, empty = not set; qty only when above 1)
+function payload(all){return items.filter(i=>(all||!i.sent)&&sendable(i)).map(i=>{const a=[i.upc||'',i.part||'',BCODE[i.brand]||'',i.alt&&(i.altOk||i.manual)?i.alt:'',i.lot||'',i.cond||''];if(qn(i)>1||i.was)a.push(qn(i)>1?qn(i):'');if(i.was&&nk(i.was)!==nk(i.part))a.push(i.was);return a.join(':')}).join(',')}
 function paintCond(){document.querySelectorAll('#condbar button').forEach(b=>b.classList.toggle('on',b.dataset.c===cond))}
 $('condbar').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;cond=b.dataset.c;LS.set('cond',cond);paintCond();toast(cond==='O'?'New labels: Opened':cond==='S'?'New labels: Sealed':'New labels: not set')});
 paintCond();
@@ -615,12 +733,12 @@ async function doSend(){const p=payload(false);if(!p){toast('Nothing new to send
   let ok=false;try{await navigator.clipboard.writeText('LEARN '+p);ok=true}catch(e){}
   if(!ok){try{const ta=document.createElement('textarea');ta.value='LEARN '+p;document.body.appendChild(ta);ta.select();ok=document.execCommand('copy');ta.remove()}catch(e){}}
   if(!ok){toast('Couldn\'t copy. Try again.',true);return}
-  beep(S.send);const sel=items.filter(i=>!i.sent&&i.part);const lots=[...new Set(sel.map(i=>i.lot).filter(Boolean))];items.forEach(i=>{if(i.part)i.sent=true});save();render();
-  $('msg').innerHTML='<b>Copied '+sel.length+(lots.length?' for lot '+esc(lots.join(', ')):'')+'.</b> Now in the Iowa scanner tap <b>📥</b> (top row, next to 🖼). If it asks, long-press the box, Paste, Import.';
+  beep(S.send);const sel=items.filter(i=>!i.sent&&sendable(i));const lots=[...new Set(sel.map(i=>i.lot).filter(Boolean))];items.forEach(i=>{if(sendable(i)){i.sent=true;delete i.was}});save();render();
+  const pcs=sel.reduce((a,i)=>a+qn(i),0);$('msg').innerHTML='<b>Copied '+sel.length+(pcs>sel.length?' ('+pcs+' pieces)':'')+(lots.length?' for lot '+esc(lots.join(', ')):'')+'.</b> Now in the Iowa scanner tap <b>📥</b> (top row, next to 🖼). If it asks, long-press the box, Paste, Import.';
   toast('Copied '+sel.length+'. In the scanner tap 📥');
   setTimeout(()=>window.open(SCANNER,'_blank'),600)}
 $('send').onclick=()=>{
-  const sel=items.filter(i=>!i.sent&&i.part);if(!sel.length){toast('Nothing new to send.',true);return}
+  const sel=items.filter(i=>!i.sent&&sendable(i));if(!sel.length){toast('Nothing new to send.',true);return}
   const nolot=sel.filter(i=>!i.lot);
   if(!nolot.length)return doSend();
   // ask for the lot once, big and quick
@@ -632,7 +750,45 @@ $('send').onclick=()=>{
   o.querySelector('#sno').onclick=()=>go('');o.querySelector('#sx').onclick=()=>o.remove();
 };
 $('copy').onclick=async()=>{const p=payload(true);try{await navigator.clipboard.writeText('LEARN '+p);toast('Copied. Paste it into the scanner\'s Import box.')}catch(e){toast('Copy blocked.',true)}};
-$('clear').onclick=()=>{items=items.filter(i=>!i.sent);save();render()};
+$('clear').onclick=()=>{const b=$('clear'),gone=items.filter(i=>i.sent);if(!gone.length){toast('Nothing sent yet.',true);return}const ph=gone.filter(i=>i.photo).length;
+  if(!b.dataset.armed){b.dataset.armed='1';b.classList.add('armed');b.textContent='Tap again: clears '+gone.length+' sent'+(ph?' + '+ph+' photo'+(ph>1?'s':'')+' (export first!)':'');setTimeout(()=>{delete b.dataset.armed;b.classList.remove('armed');b.textContent='Clear sent'},4000);return}
+  delete b.dataset.armed;b.classList.remove('armed');b.textContent='Clear sent';gone.forEach(removeItem);save();render()};
+// ---------- export: zip with an Excel sheet (photo in each row), a CSV and the photos ----------
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+async function exportRows(sel,name){
+  if(!sel.length){toast('Nothing to export.',true);return}
+  const bs=[$('expLot'),$('expAll')];bs.forEach(b=>b.disabled=true);const msg=$('msg');
+  try{
+    msg.textContent='Building export…';
+    if(!window.JSZip)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    if(!window.ExcelJS)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+    const zip=new JSZip(),folder=zip.folder('photos');
+    const rows=[...sel].sort((a,b)=>(parseInt(a.lot)||0)-(parseInt(b.lot)||0)||a.at-b.at);
+    const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Parts',{views:[{state:'frozen',ySplit:1}]}),TH=320;
+    ws.columns=[{header:'Lot',key:'lot',width:7},{header:'Part Number',key:'part',width:20},{header:'Qty',key:'qty',width:6},{header:'Photo',key:'photo',width:46},{header:'Brand',key:'brand',width:11},{header:'2nd #',key:'alt',width:16},{header:'UPC',key:'upc',width:15},{header:'Box',key:'box',width:9},{header:'Scanned',key:'at',width:17},{header:'Photo File',key:'file',width:34}];
+    ws.getRow(1).font={bold:true};
+    const csv=[['Lot','Part Number','Qty','Brand','2nd #','UPC','Box','Scanned','Photo File']];const named={},imgIds={};let n=0;
+    for(const r of rows){n++;msg.textContent='Adding '+n+'/'+rows.length+'…';
+      const box=r.cond==='O'?'Opened':r.cond==='S'?'Sealed':'';
+      const row=ws.addRow({lot:parseInt(r.lot)||r.lot||'',part:r.part||'',qty:qn(r),brand:r.brand||'',alt:r.alt||'',upc:r.upc||'',box,at:new Date(r.at)});
+      row.getCell('at').numFmt='m/d/yyyy h:mm';row.alignment={vertical:'middle'};row.getCell('part').font={bold:true,size:12};
+      let file='';
+      if(r.photo){const blob=await getPhoto(r.photo);
+        if(blob){if(named[r.photo])file=named[r.photo];else{const base='lot'+(r.lot||'none')+'_'+((r.part||'unknown').replace(/[^A-Z0-9-]/gi,''));let f=base+'.jpg',k=1;while(Object.values(named).includes(f))f=base+'_'+(++k)+'.jpg';named[r.photo]=file=f;folder.file(f,blob)}
+          row.getCell('file').value={text:'photos/'+file,hyperlink:'photos/'+file};
+          try{if(!imgIds[r.photo]){const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)});const bm=await createImageBitmap(blob);imgIds[r.photo]={id:wb.addImage({base64:b64,extension:'jpeg'}),w:bm.width,h:bm.height};bm.close&&bm.close()}
+            const m=imgIds[r.photo],sc=TH/Math.max(m.w,m.h);row.height=(Math.round(m.h*sc)+8)*.75;ws.addImage(m.id,{tl:{col:3.05,row:row.number-1+.03},ext:{width:Math.round(m.w*sc),height:Math.round(m.h*sc)},editAs:'oneCell'})}catch(e){}}}
+      csv.push([r.lot||'',r.part||'',qn(r),r.brand||'',r.alt||'',r.upc||'',box,new Date(r.at).toISOString(),file?'photos/'+file:''])}
+    zip.file(name+'.xlsx',await wb.xlsx.writeBuffer());
+    zip.file(name+'.csv',csv.map(rw=>rw.map(v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v).join(',')).join('\n'));
+    msg.textContent='Zipping…';const blob=await zip.generateAsync({type:'blob'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'.zip';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000);
+    msg.textContent='Saved '+name+'.zip to Downloads ('+rows.length+' rows, '+Object.keys(named).length+' photos). Unzip, then open the .xlsx.';beep(S.send)
+  }catch(e){msg.textContent='Export failed: '+(e.message||e)}
+  bs.forEach(b=>b.disabled=false)}
+const stamp=()=>new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');
+$('expLot').onclick=()=>{if(!lot){toast('Set a lot first.',true);return}exportRows(items.filter(i=>(i.lot||'')===lot),'lot'+lot+'_'+stamp())};
+$('expAll').onclick=()=>exportRows(items,'label-camera_'+stamp());
 $('pause').onclick=()=>{paused=!paused;$('pause').classList.toggle('on',paused);$('pause').textContent=paused?'Resume':'Pause';$('hud').textContent=paused?'Paused':'Point at a label'};
 $('torch').onclick=async()=>{const on=!$('torch').classList.contains('on');try{await track.applyConstraints({advanced:[{torch:on}]});$('torch').classList.toggle('on',on)}catch(e){}};
 let zmax=1,zmin=1;
@@ -665,9 +821,9 @@ document.addEventListener('visibilitychange',async()=>{
   if(document.hidden||!stream)return;
   if(!stream.active||!track||track.readyState==='ended'){try{stream.getTracks().forEach(t=>t.stop())}catch(e){}stream=null;await startCam();if(stream)toast('Camera back on')}
   else{try{if('wakeLock' in navigator&&(!wake||wake.released))wake=await navigator.wakeLock.request('screen')}catch(e){}}});
-render();
+setAuto(auto);render();
 // test hooks (harmless in normal use)
-window.__lc={straighten,linesMulti,readFrame,frameVote,useText,inCat,fixCat,setLot,lineCanvas,ocr,findLines,readPic,snap,parseText,codePart,capture,items:()=>items,isReady:()=>ready,setDet:d=>{det=d},setStream:s=>{stream=s},scaled,rot90};
+window.__lc={straighten,linesMulti,readFrame,frameVote,useText,inCat,fixCat,setLot,lineCanvas,ocr,findLines,readPic,snap,parseText,codePart,capture,shoot,addTyped,partsIn,items:()=>items,isReady:()=>ready,setDet:d=>{det=d},setStream:s=>{stream=s},scaled,rot90};
 })();
 </script>
 </body></html>
